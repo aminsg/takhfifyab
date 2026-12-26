@@ -2146,8 +2146,8 @@ async function init() {
   if (aboutVerEl) {
     const rawVer = isNativeAndroid() && typeof window.TakhfifNative?.getAppVersion === 'function'
       ? window.TakhfifNative.getAppVersion()
-      : '2.0.0';
-    aboutVerEl.textContent = `نسخه ${faNum(String(rawVer || '2.0.0').replace(/^v/, ''))}`;
+      : '2.3';
+    aboutVerEl.textContent = `نسخه ${faNum(String(rawVer || '2.3').replace(/^v/, ''))}`;
   }
 
   renderAddress();
