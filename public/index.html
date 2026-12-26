@@ -280,6 +280,42 @@
             </button>
           </div>
           <div class="accounts" id="accounts"></div>
+
+          <section class="about-card" aria-label="درباره برنامه و سازنده">
+            <div class="about-head">
+              <img src="./icon.svg" alt="" class="about-logo" width="40" height="40" />
+              <div>
+                <div class="about-title-row">
+                  <strong>تخفیف‌یاب</strong>
+                  <span class="about-version" id="aboutVersion">نسخه ۲.۰.۰</span>
+                </div>
+                <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
+              </div>
+            </div>
+            <div class="about-rows">
+              <div class="about-row">
+                <span class="icon-slot" data-icon="user"></span>
+                <span class="about-label">سازنده برنامه:</span>
+                <strong>امین آقازاده</strong>
+              </div>
+              <div class="about-row">
+                <span class="icon-slot" data-icon="mail"></span>
+                <span class="about-label">ایمیل:</span>
+                <a href="mailto:amin.aghazadeh0098@gmail.com" class="about-link" dir="ltr">amin.aghazadeh0098@gmail.com</a>
+              </div>
+            </div>
+            <div class="about-notes">
+              <div class="about-notes-title">
+                <span class="icon-slot" data-icon="info"></span>
+                <span>توضیحات نسخه فعلی</span>
+              </div>
+              <p>
+                نسخه ۲.۰.۰ با اجرای مستقل روی اندروید (بدون سرور واسط) و ذخیره‌سازی رمزنگاری‌شده اطلاعات در Keystore،
+                طراحی مدرن با آیکون‌های برداری، محاسبه قیمت واحد، فیلتر تخفیف‌های واقعی، مقایسه هوشمند سبد خرید،
+                تشخیص خودکار نام محله از روی GPS و دکمه رفتن به موقعیت فعلی در نقشه.
+              </p>
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -295,8 +331,13 @@
           </button>
         </div>
         <div class="sheet-body">
-          <p class="hint">روی نقشه بزنید تا نقطه تحویل مشخص شود. نقشه روی آدرس فعلی شما باز می‌شود.</p>
-          <div id="mapContainer" class="map-container"></div>
+          <p class="hint" id="mapModalHint">روی نقشه بزنید تا نقطه تحویل مشخص شود. دکمه موقعیت‌یاب نقشه را بدون انتخاب به مکان فعلی شما می‌برد.</p>
+          <div class="map-wrap">
+            <div id="mapContainer" class="map-container"></div>
+            <button id="mapGpsBtn" class="map-gps-btn" type="button" aria-label="رفتن به موقعیت فعلی روی نقشه" title="رفتن به موقعیت فعلی (بدون انتخاب)">
+              <span class="icon-slot" data-icon="gps"></span>
+            </button>
+          </div>
           <div class="map-pick-bar">
             <span id="mapSelectedCoords" class="hint">هیچ نقطه‌ای انتخاب نشده</span>
             <div class="map-controls">

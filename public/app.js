@@ -220,13 +220,19 @@ function showToast(text, undoFn = null) {
 function setNotice(text, type = 'info') {
   const el = $('noticeBar');
   if (!el) return;
-  if (!text) {
+  const msg = String(text || '').trim();
+  if (!msg) {
     el.hidden = true;
+    el.innerHTML = '';
     return;
   }
   el.hidden = false;
   el.className = `notice-bar${type === 'error' ? ' error' : ''}`;
-  el.innerHTML = `${icon(type === 'error' ? 'alert' : 'shield', 16)}<span>${escapeHtml(text)}</span>`;
+  el.innerHTML = `<div class="notice-bar-content">${icon(type === 'error' ? 'alert' : 'shield', 16)}<span>${escapeHtml(msg)}</span></div><button type="button" class="notice-close" aria-label="بستن اعلان" title="بستن">${icon('close', 16)}</button>`;
+  el.querySelector('.notice-close')?.addEventListener('click', () => {
+    el.hidden = true;
+    el.innerHTML = '';
+  });
 }
 
 /* ---------- Numeric Parsing & Thousand Separators ---------- */
@@ -656,14 +662,31 @@ function searchingAddresses() {
   return all.length > 1 && state.app?.searchAll !== false ? all : [a];
 }
 
+function formatCoords(a) {
+  if (!a || !Number.isFinite(Number(a.lat)) || !Number.isFinite(Number(a.lon))) return '';
+  return `${Number(a.lat).toFixed(4)}, ${Number(a.lon).toFixed(4)}`;
+}
+
+function isGenericGpsLabel(label) {
+  const s = String(label || '').trim();
+  return !s || s === 'موقعیت فعلی من (GPS)' || s.startsWith('موقعیت GPS (');
+}
+
 function renderAddress() {
   const a = state.app?.address;
   if (!a) return;
   const list = searchingAddresses();
-  const label = list.length > 1 ? `${a.label} (+${faNum(list.length - 1)})` : a.label;
+  const displayLabel = a.label === 'موقعیت فعلی من (GPS)' ? `موقعیت GPS (${formatCoords(a)})` : a.label;
+  const label = list.length > 1 ? `${displayLabel} (+${faNum(list.length - 1)})` : displayLabel;
   if ($('addressTriggerLabel')) $('addressTriggerLabel').textContent = label;
   const extra = list.length > 1 ? ` — جستجو در ${faNum(list.length)} آدرس` : '';
-  $('currentAddress').textContent = `آدرس فعال: ${a.label}${extra}`;
+  const coordsText = formatCoords(a);
+  const currentEl = $('currentAddress');
+  if (currentEl) {
+    currentEl.innerHTML = `<span>آدرس فعال: ${escapeHtml(displayLabel + extra)}</span>${
+      coordsText ? `<small class="current-address-coords">${escapeHtml(coordsText)}</small>` : ''
+    }`;
+  }
   renderAddressList();
 }
 
@@ -679,7 +702,15 @@ function renderAddressList() {
     const pick = document.createElement('button');
     pick.type = 'button';
     pick.className = 'address-pick';
-    pick.textContent = `${addr.label}${addr.id === activeId ? ' (فعال)' : ''}`;
+    const labelText = addr.label === 'موقعیت فعلی من (GPS)' ? `موقعیت GPS (${formatCoords(addr)})` : addr.label;
+    const coords = formatCoords(addr);
+    const cityHint = activeCityLabelFor(addr);
+    const subParts = [];
+    if (isGenericGpsLabel(addr.label) && cityHint) subParts.push(`نزدیک ${cityHint}`);
+    if (coords && !labelText.includes(coords)) subParts.push(coords);
+    pick.innerHTML = `<span>${escapeHtml(labelText)}${addr.id === activeId ? ' (فعال)' : ''}</span>${
+      subParts.length ? `<small class="address-pick-sub">${escapeHtml(subParts.join(' · '))}</small>` : ''
+    }`;
     pick.addEventListener('click', () => selectAddress(addr.id));
     row.appendChild(pick);
     if (all.length > 1) {
@@ -745,8 +776,7 @@ function cityDistanceKm(a, b) {
   return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
 }
 
-function activeCityLabel() {
-  const a = state.app?.address;
+function activeCityLabelFor(a) {
   if (!a) return null;
   const exact = PRESET_CITIES.find((c) => c.label === a.label);
   if (exact) return exact.label;
@@ -760,6 +790,10 @@ function activeCityLabel() {
     }
   }
   return best && bestKm <= 25 ? best.label : null;
+}
+
+function activeCityLabel() {
+  return activeCityLabelFor(state.app?.address);
 }
 
 function renderPresetCities() {
@@ -800,22 +834,24 @@ async function useMyLocation() {
   const btn = $('locationBtn');
   const prev = btn.innerHTML;
   btn.disabled = true;
-  btn.textContent = 'در حال دریافت موقعیت…';
+  btn.textContent = 'در حال دریافت موقعیت و نام محله…';
   try {
     const pos = await new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: false,
+        enableHighAccuracy: true,
         timeout: 15000,
         maximumAge: 60000,
       });
     });
+    // Omit label so server/native-bridge reverse-geocodes the exact Persian street/neighborhood
     state.app = await api('/api/address', {
       method: 'POST',
-      body: JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude, label: 'موقعیت فعلی من (GPS)' }),
+      body: JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
     });
     closeModal('addressModal');
     afterAddressesChanged();
-    showToast('موقعیت فعلی ثبت شد');
+    const resolved = state.app?.address?.label;
+    showToast(resolved ? `موقعیت ثبت شد: ${resolved}` : 'موقعیت فعلی ثبت شد');
   } catch (err) {
     let msg = err.message || 'دریافت موقعیت ممکن نشد';
     if (err.code === 1) msg = 'دسترسی به موقعیت رد شد';
@@ -823,6 +859,25 @@ async function useMyLocation() {
   } finally {
     btn.disabled = false;
     btn.innerHTML = prev;
+  }
+}
+
+async function upgradeLegacyGpsLabel() {
+  const a = state.app?.address;
+  if (!a || !isGenericGpsLabel(a.label)) return;
+  if (!Number.isFinite(Number(a.lat)) || !Number.isFinite(Number(a.lon))) return;
+  try {
+    const updated = await api('/api/address', {
+      method: 'POST',
+      body: JSON.stringify({ lat: Number(a.lat), lon: Number(a.lon) }),
+    });
+    if (updated?.address && updated.address.label && updated.address.label !== a.label) {
+      state.app = updated;
+      renderAddress();
+      renderPresetCities();
+    }
+  } catch {
+    /* ignore offline/rate-limit errors */
   }
 }
 
@@ -847,20 +902,23 @@ async function submitAddress() {
   }
 }
 
-/* ---------- Map Picker (centered on user's active address!) ---------- */
+/* ---------- Map Picker (centered on user's active address with live GPS pan button) ---------- */
 
 let mapInstance = null;
 let mapMarker = null;
+let mapUserMarker = null;
 let mapSelected = null;
 
 function openMapPicker() {
   openModal('mapModal');
   const msg = $('mapModalMsg');
   if (msg) msg.textContent = '';
+  const hint = $('mapModalHint');
+  if (hint) hint.textContent = 'روی نقشه بزنید تا نقطه تحویل مشخص شود. دکمه موقعیت‌یاب نقشه را بدون انتخاب به مکان فعلی شما می‌برد.';
   const cur = state.app?.address;
   const center = cur && Number.isFinite(cur.lat) && Number.isFinite(cur.lon) ? [cur.lat, cur.lon] : [35.6892, 51.389];
   if (!mapInstance) {
-    mapInstance = L.map('mapContainer').setView(center, 13);
+    mapInstance = L.map('mapContainer').setView(center, 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap',
@@ -873,7 +931,7 @@ function openMapPicker() {
       $('mapPickConfirm').disabled = false;
     });
   } else {
-    mapInstance.setView(center, 13);
+    mapInstance.setView(center, 14);
   }
   setTimeout(() => mapInstance.invalidateSize(), 160);
   mapSelected = null;
@@ -881,8 +939,57 @@ function openMapPicker() {
     mapInstance.removeLayer(mapMarker);
     mapMarker = null;
   }
+  $('mapGpsBtn')?.classList.remove('active');
   $('mapSelectedCoords').textContent = 'هیچ نقطه‌ای انتخاب نشده';
   $('mapPickConfirm').disabled = true;
+}
+
+async function goToMapGps() {
+  if (!navigator.geolocation) {
+    showToast('موقعیت مکانی در این مرورگر پشتیبانی نمی‌شود');
+    return;
+  }
+  const btn = $('mapGpsBtn');
+  const msg = $('mapModalMsg');
+  if (btn) btn.disabled = true;
+  if (msg) {
+    msg.classList.remove('ok');
+    msg.textContent = 'در حال دریافت موقعیت فعلی…';
+  }
+  try {
+    const pos = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 30000,
+      });
+    });
+    const latlng = [pos.coords.latitude, pos.coords.longitude];
+    if (mapInstance) {
+      mapInstance.flyTo(latlng, 16, { duration: 0.7 });
+      if (mapUserMarker) mapUserMarker.setLatLng(latlng);
+      else {
+        mapUserMarker = L.circleMarker(latlng, {
+          radius: 9,
+          color: '#ffffff',
+          weight: 3,
+          fillColor: '#2563eb',
+          fillOpacity: 1,
+        }).addTo(mapInstance);
+      }
+    }
+    btn?.classList.add('active');
+    if (msg) {
+      msg.classList.add('ok');
+      msg.textContent = 'نقشه روی موقعیت فعلی شما قرار گرفت؛ برای انتخاب، روی نقطه دلخواه بزنید.';
+    }
+  } catch (err) {
+    let txt = err.message || 'دریافت موقعیت ممکن نشد';
+    if (err.code === 1) txt = 'دسترسی به موقعیت رد شد';
+    if (msg) msg.textContent = txt;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function confirmMapPick() {
@@ -1913,6 +2020,7 @@ async function init() {
   $('searchAll').addEventListener('change', toggleSearchAll);
   $('locationBtn').addEventListener('click', useMyLocation);
   $('mapPickBtn').addEventListener('click', openMapPicker);
+  $('mapGpsBtn')?.addEventListener('click', goToMapGps);
   $('mapZoomIn').addEventListener('click', () => mapInstance?.zoomIn());
   $('mapZoomOut').addEventListener('click', () => mapInstance?.zoomOut());
   $('mapPickConfirm').addEventListener('click', confirmMapPick);
@@ -2034,10 +2142,20 @@ async function init() {
     return;
   }
 
+  const aboutVerEl = $('aboutVersion');
+  if (aboutVerEl) {
+    const rawVer = isNativeAndroid() && typeof window.TakhfifNative?.getAppVersion === 'function'
+      ? window.TakhfifNative.getAppVersion()
+      : '2.0.0';
+    aboutVerEl.textContent = `نسخه ${faNum(String(rawVer || '2.0.0').replace(/^v/, ''))}`;
+  }
+
   renderAddress();
   renderPresetCities();
   renderAccounts();
   renderCategories();
+  // Resolve legacy hardcoded GPS label to real neighborhood name in the background
+  upgradeLegacyGpsLabel();
 
   // Restore deep-linked URL parameters
   const params = new URLSearchParams(location.search);

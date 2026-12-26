@@ -184,7 +184,7 @@ export async function nativeApi(path, options = {}) {
         try {
           label = (await geo.reverseGeocode(lat, lon)).label;
         } catch {
-          label = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+          label = `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`;
         }
       }
       addr = { label, lat, lon };

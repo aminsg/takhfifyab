@@ -264,10 +264,10 @@ async function handleApi(req, res, url) {
           const found = await reverseGeocode(lat, lon);
           label = found.label;
         } catch {
-          label = `${lat}, ${lon}`;
+          label = `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`;
         }
       }
-      address = { label: label || `${lat}, ${lon}`, lat, lon };
+      address = { label: label || `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`, lat, lon };
     } else {
       const found = await geocodeAddress(body.query);
       address = { label: found.label, lat: found.lat, lon: found.lon };

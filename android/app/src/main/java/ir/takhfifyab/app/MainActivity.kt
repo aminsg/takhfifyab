@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -18,11 +19,14 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.webkit.WebViewAssetLoader
@@ -40,6 +44,7 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private lateinit var securePrefs: SharedPreferences
     private val ioExecutor = Executors.newCachedThreadPool()
@@ -94,8 +99,37 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         securePrefs = createSecurePrefs()
+        val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val initialBarColor = if (nightMode) Color.parseColor("#141b29") else Color.parseColor("#ffffff")
+
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(initialBarColor)
+        }
         webView = WebView(this)
-        setContentView(webView)
+        rootContainer.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(rootContainer)
+
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !nightMode
+            isAppearanceLightNavigationBars = !nightMode
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/") { path ->
@@ -237,7 +271,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openExternal(url: String) {
-        if (!url.startsWith("https://") && !url.startsWith("http://")) return
+        if (!url.startsWith("https://") && !url.startsWith("http://") && !url.startsWith("mailto:")) return
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -258,6 +292,15 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun isNative(): Boolean = true
+
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0"
+            } catch (_: Throwable) {
+                "2.0.0"
+            }
+        }
 
         @JavascriptInterface
         fun secureGet(key: String): String? = securePrefs.getString(key, null)
@@ -294,8 +337,9 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 try {
                     val color = Color.parseColor(hex)
+                    rootContainer.setBackgroundColor(color)
                     window.statusBarColor = color
-                    window.navigationBarColor = if (isDark) Color.parseColor("#0f1420") else Color.parseColor("#ffffff")
+                    window.navigationBarColor = if (isDark) Color.parseColor("#141b29") else Color.parseColor("#ffffff")
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
                     controller.isAppearanceLightStatusBars = !isDark
                     controller.isAppearanceLightNavigationBars = !isDark
