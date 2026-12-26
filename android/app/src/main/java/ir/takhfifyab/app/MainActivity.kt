@@ -37,8 +37,8 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -51,8 +51,30 @@ class MainActivity : AppCompatActivity() {
 
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingWebPermissionRequest: PermissionRequest? = null
 
-    private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
+    private val cookieStore = mutableListOf<Cookie>()
+
+    private val sharedCookieJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            val now = System.currentTimeMillis()
+            synchronized(cookieStore) {
+                cookieStore.removeAll { it.expiresAt < now }
+                for (c in cookies) {
+                    cookieStore.removeAll { it.name == c.name && it.domain == c.domain && it.path == c.path }
+                    if (c.expiresAt >= now) cookieStore.add(c)
+                }
+            }
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val now = System.currentTimeMillis()
+            synchronized(cookieStore) {
+                cookieStore.removeAll { it.expiresAt < now }
+                return cookieStore.filter { it.matches(url) }
+            }
+        }
+    }
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -61,26 +83,15 @@ class MainActivity : AppCompatActivity() {
             .writeTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
-            .cookieJar(object : CookieJar {
-                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                    val existing = cookieStore.getOrPut(url.host) { mutableListOf() }
-                    synchronized(existing) {
-                        for (c in cookies) {
-                            existing.removeAll { it.name == c.name && it.path == c.path }
-                            existing.add(c)
-                        }
-                    }
-                }
+            .cookieJar(sharedCookieJar)
+            .build()
+    }
 
-                override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                    val list = cookieStore[url.host] ?: return emptyList()
-                    val now = System.currentTimeMillis()
-                    synchronized(list) {
-                        list.removeAll { it.expiresAt < now }
-                        return list.toList()
-                    }
-                }
-            })
+    private val noRedirectClient: OkHttpClient by lazy {
+        httpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .cookieJar(CookieJar.NO_COOKIES)
             .build()
     }
 
@@ -92,6 +103,28 @@ class MainActivity : AppCompatActivity() {
         pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
         pendingGeoOrigin = null
         pendingGeoCallback = null
+    }
+
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        val req = pendingWebPermissionRequest
+        pendingWebPermissionRequest = null
+        if (req == null) return@registerForActivityResult
+        val granted = req.resources.filter { res ->
+            when (res) {
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                else -> false
+            }
+        }
+        if (granted.isNotEmpty()) {
+            req.grant(granted.toTypedArray())
+        } else {
+            req.deny()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -216,19 +249,32 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
-                // Allow only local microphone access when invoked by voice search
-                if (request == null) return
-                val audioOnly = request.resources.isNotEmpty() &&
-                    request.resources.all { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
-                if (audioOnly &&
-                    ContextCompat.checkSelfPermission(
-                        this@MainActivity,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    request.grant(request.resources)
-                } else {
+                // Allow only local microphone (voice search) or camera (barcode scanner)
+                if (request == null || request.resources.isEmpty()) return
+                val allowed = request.resources.filter {
+                    it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                }
+                if (allowed.isEmpty()) {
                     request.deny()
+                    return
+                }
+                val needed = mutableListOf<String>()
+                if (allowed.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    needed.add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (allowed.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    needed.add(Manifest.permission.CAMERA)
+                }
+                if (needed.isEmpty()) {
+                    request.grant(allowed.toTypedArray())
+                } else {
+                    pendingWebPermissionRequest = request
+                    mediaPermissionLauncher.launch(needed.toTypedArray())
                 }
             }
         }
@@ -296,9 +342,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.3"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.4"
             } catch (_: Throwable) {
-                "2.3"
+                "2.4"
             }
         }
 
@@ -360,32 +406,53 @@ class MainActivity : AppCompatActivity() {
                         throw SecurityException("Only HTTPS requests are permitted")
                     }
                     val method = cfg.optString("method", "GET").uppercase()
+                    val redirectMode = cfg.optString("redirect", "follow").lowercase()
                     val bodyStr = if (cfg.has("body") && !cfg.isNull("body")) cfg.getString("body") else null
                     val headersObj = cfg.optJSONObject("headers")
                     val builder = Request.Builder().url(url)
-                    var contentType = "application/json"
+                    var rawContentType: String? = null
 
                     if (headersObj != null) {
                         val keys = headersObj.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
-                            val v = headersObj.optString(k, "")
+                            val v = headersObj.optString(k, "").trim()
+                            if (v.isEmpty()) continue
                             if (k.equals("Content-Type", ignoreCase = true)) {
-                                contentType = v
+                                rawContentType = v
+                            } else {
+                                builder.header(k, v)
                             }
-                            if (v.isNotEmpty()) builder.header(k, v)
                         }
                     }
 
-                    val reqBody = if (method == "POST" || method == "PUT" || method == "PATCH") {
-                        (bodyStr ?: "").toRequestBody(contentType.toMediaTypeOrNull())
+                    val isBodyMethod = method == "POST" || method == "PUT" || method == "PATCH"
+                    val reqBody = if (isBodyMethod) {
+                        val effectiveType = rawContentType ?: "application/json"
+                        // Use ByteArray.toRequestBody so OkHttp does NOT append `; charset=utf-8`
+                        // (Okala's /v1/accounts/tokens rejects `application/x-www-form-urlencoded; charset=utf-8` with HTTP 415)
+                        val mediaType = effectiveType.toMediaTypeOrNull()
+                        builder.header("Content-Type", effectiveType)
+                        (bodyStr ?: "").toByteArray(Charsets.UTF_8).toRequestBody(mediaType)
                     } else null
                     builder.method(method, reqBody)
 
-                    httpClient.newCall(builder.build()).execute().use { resp ->
+                    val client = if (redirectMode == "manual") noRedirectClient else httpClient
+                    client.newCall(builder.build()).execute().use { resp ->
+                        val respHeaders = JSONObject()
+                        for (name in resp.headers.names()) {
+                            val joined = resp.headers.values(name).joinToString(", ")
+                            respHeaders.put(name.lowercase(), joined)
+                        }
+                        val setCookies = JSONArray()
+                        for (sc in resp.headers.values("Set-Cookie")) {
+                            setCookies.put(sc)
+                        }
                         result.put("ok", resp.isSuccessful)
                         result.put("status", resp.code)
                         result.put("text", resp.body?.string() ?: "")
+                        result.put("headers", respHeaders)
+                        result.put("setCookies", setCookies)
                     }
                 } catch (err: Throwable) {
                     result.put("ok", false)

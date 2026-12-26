@@ -1,4 +1,4 @@
-const CACHE = 'takhfif-yab-v2.3';
+const CACHE = 'takhfif-yab-v2.4.1';
 const SHELL = [
   './',
   './index.html',

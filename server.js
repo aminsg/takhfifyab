@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 import { getState, getDeviceId, updateState, publicState } from './lib/state.js';
-import { HttpError } from './lib/http.js';
+import { HttpError, rawFetch } from './lib/http.js';
 import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
 import { groupOffers, sortGroups, dedupeOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
 import * as jet from './lib/sites/jet.js';
@@ -462,6 +462,150 @@ async function handleApi(req, res, url) {
     const data = buildResponse({ title: `دسته‌بندی ${cat.title}`, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);
     return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/update-check') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'takhfif-yab/2.4',
+        },
+        signal: controller.signal,
+      });
+      if (ghRes.status === 404) {
+        return sendJson(res, 200, {
+          ok: false,
+          reason: 'not_found',
+          message: 'نسخه منتشرشده‌ای در گیت‌هاب پیدا نشد یا مخزن خصوصی است.',
+        });
+      }
+      if (!ghRes.ok) {
+        return sendJson(res, 200, {
+          ok: false,
+          reason: 'http',
+          status: ghRes.status,
+          message: `پاسخ غیرمنتظره از گیت‌هاب (HTTP ${ghRes.status})`,
+        });
+      }
+      const rel = await ghRes.json();
+      const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+      const apkAsset = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
+      const safeGhUrl = (raw) =>
+        typeof raw === 'string' && /^https:\/\/github\.com\/aminsg\/takhfifyab(\/|$)/i.test(raw) ? raw : '';
+      return sendJson(res, 200, {
+        ok: true,
+        latestTag: String(rel?.tag_name || ''),
+        version: String(rel?.tag_name || '').replace(/^v/i, ''),
+        name: String(rel?.name || rel?.tag_name || ''),
+        body: String(rel?.body || '').slice(0, 600),
+        htmlUrl: safeGhUrl(rel?.html_url),
+        apkUrl: safeGhUrl(apkAsset?.browser_download_url),
+        apkName: apkAsset ? String(apkAsset.name) : '',
+        publishedAt: String(rel?.published_at || ''),
+      });
+    } catch {
+      return sendJson(res, 200, {
+        ok: false,
+        reason: 'network',
+        message: 'اتصال به گیت‌هاب برقرار نشد.',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (route === 'GET /api/diagnostics') {
+    const s = getState();
+    const loc = s.address;
+    const results = await Promise.all(
+      DEFAULT_SITES.map(async (key) => {
+        const adapter = ADAPTERS[key];
+        const started = Date.now();
+        const loggedIn = key === 'digikala' ? null : !!s[key];
+        try {
+          const val = await adapter.deals(loc, s[key] || undefined, {
+            page: 1,
+            deviceId: key === 'okala' || key === 'snapp' ? getDeviceId(key) : undefined,
+            onSessionUpdate: (next) => {
+              if (next) updateState({ [key]: next });
+            },
+          });
+          const list = Array.isArray(val) ? val : val?.offers || [];
+          const latencyMs = Date.now() - started;
+          let detail = `${list.length} کالا دریافت شد`;
+          if (!Array.isArray(val) && val?.authExpired) {
+            detail = `نشست ورود منقضی شده (حالت مهمان) — ${list.length} کالا`;
+          } else if (!Array.isArray(val) && val?.mode === 'category') {
+            detail = `اتصال مهمان برقرار است — ${list.length} کالا`;
+          }
+          return {
+            site: key,
+            siteName: adapter.name,
+            ok: true,
+            status: 200,
+            latencyMs,
+            offersCount: list.length,
+            loggedIn,
+            detail,
+          };
+        } catch (err) {
+          return {
+            site: key,
+            siteName: adapter.name,
+            ok: false,
+            status: err?.status || 0,
+            latencyMs: Date.now() - started,
+            offersCount: 0,
+            loggedIn,
+            detail: friendlySiteError(key, err),
+          };
+        }
+      }),
+    );
+    return sendJson(res, 200, {
+      checkedAt: new Date().toISOString(),
+      address: loc?.label || '',
+      results,
+    });
+  }
+
+  if (route === 'GET /api/barcode') {
+    const code = String(url.searchParams.get('code') || '').replace(/[^\d]/g, '');
+    if (code.length < 8 || code.length > 14) {
+      throw new HttpError('بارکد معتبر نیست (باید بین ۸ تا ۱۴ رقم باشد)', 400);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
+        headers: { 'User-Agent': 'takhfif-yab/2.4 (amin.aghazadeh0098@gmail.com)' },
+        signal: controller.signal,
+      });
+      if (!offRes.ok) {
+        return sendJson(res, 200, { found: false, barcode: code, query: code });
+      }
+      const data = await offRes.json();
+      const p = data?.status === 1 ? data.product : null;
+      if (!p) return sendJson(res, 200, { found: false, barcode: code, query: code });
+      const name = String(p.product_name_fa || p.product_name || p.generic_name_fa || p.generic_name || '').trim();
+      const brand = String(p.brands || '').split(',')[0].trim();
+      const query = [name, brand].filter(Boolean).join(' ').trim() || code;
+      return sendJson(res, 200, {
+        found: !!name,
+        barcode: code,
+        name,
+        brand,
+        query,
+        image: typeof p.image_small_url === 'string' && /^https:\/\//i.test(p.image_small_url) ? p.image_small_url : '',
+      });
+    } catch {
+      return sendJson(res, 200, { found: false, barcode: code, query: code });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   throw new HttpError('مسیر پیدا نشد', 404);

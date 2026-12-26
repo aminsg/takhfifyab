@@ -74,6 +74,9 @@
             </button>
             <div id="suggestList" class="suggest-list hidden" role="listbox"></div>
           </div>
+          <button id="scanBarcodeBtn" class="btn-icon-square" type="button" aria-label="اسکن بارکد با دوربین" title="اسکن بارکد">
+            <span class="icon-slot" data-icon="barcode"></span>
+          </button>
           <button id="voiceBtn" class="btn-icon-square" type="button" aria-label="جستجوی صوتی" title="جستجوی صوتی">
             <span class="icon-slot" data-icon="mic"></span>
           </button>
@@ -109,9 +112,22 @@
         <div class="site-rail" id="siteToggles" aria-label="انتخاب فروشگاه‌ها"></div>
       </section>
 
+      <div id="updateBanner" class="update-banner" hidden>
+        <div class="update-banner-body">
+          <span class="icon-slot" data-icon="download"></span>
+          <span id="updateBannerText">نسخه جدید آماده دانلود است</span>
+        </div>
+        <div class="update-banner-actions">
+          <a id="updateBannerLink" class="btn primary btn-sm" href="#" target="_blank" rel="noopener noreferrer">دانلود APK</a>
+          <button id="updateBannerClose" class="notice-close" type="button" aria-label="بستن اعلان به‌روزرسانی">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+      </div>
       <div id="noticeBar" class="notice-bar" hidden></div>
       <div class="feed-meta-row" id="metaRow" hidden>
         <span id="meta" class="meta"></span>
+        <span id="cacheStatusChip" class="cache-chip" hidden></span>
       </div>
 
       <section id="results" class="results" aria-live="polite"></section>
@@ -281,13 +297,20 @@
           </div>
           <div class="accounts" id="accounts"></div>
 
+          <div class="tools-row">
+            <button id="openDiagnosticsBtn" class="btn ghost block" type="button">
+              <span class="icon-slot" data-icon="activity"></span>
+              <span>تست اتصال فروشگاه‌ها</span>
+            </button>
+          </div>
+
           <section class="about-card" aria-label="درباره برنامه و سازنده">
             <div class="about-head">
               <img src="./icon.svg" alt="" class="about-logo" width="40" height="40" />
               <div>
                 <div class="about-title-row">
                   <strong>تخفیف‌یاب</strong>
-                  <span class="about-version" id="aboutVersion">نسخه ۲.۳</span>
+                  <span class="about-version" id="aboutVersion">نسخه ۲.۴</span>
                 </div>
                 <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
               </div>
@@ -310,10 +333,17 @@
                 <span>توضیحات نسخه فعلی</span>
               </div>
               <p>
-                نسخه ۲.۳ با اجرای مستقل روی اندروید (بدون سرور واسط) و ذخیره‌سازی رمزنگاری‌شده اطلاعات در Keystore،
-                طراحی مدرن با آیکون‌های برداری، محاسبه قیمت واحد، فیلتر تخفیف‌های واقعی، مقایسه هوشمند سبد خرید،
-                تشخیص خودکار نام محله از روی GPS و دکمه رفتن به موقعیت فعلی در نقشه.
+                نسخه ۲.۴ با رفع کامل خطای Content-Type در ورود اکالا و مدیریت ریدایرکت ۳۰۷ و کوکی در ورود دیجی‌کالا جت
+                و هایپرمارکت، اسکن بارکد با دوربین، نمایش فوری آخرین نتایج ذخیره‌شده، تست اتصال فروشگاه‌ها،
+                بررسی خودکار نسخه جدید، سازگاری بهتر با WebView‌های قدیمی و تشخیص خودکار محله از روی GPS.
               </p>
+            </div>
+            <div class="about-update-row">
+              <button id="checkUpdateBtn" class="btn ghost" type="button">
+                <span class="icon-slot" data-icon="download"></span>
+                <span>بررسی نسخه جدید</span>
+              </button>
+              <div id="updateCheckStatus" class="update-check-status" hidden></div>
             </div>
           </section>
         </div>
@@ -474,6 +504,65 @@
           <div id="basketCompareBox" class="basket-compare hidden"></div>
           <div id="cartList" class="list-modal"></div>
           <div id="cartSummary" class="cart-summary"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Store Diagnostics Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="diagnosticsModal">
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="diagnosticsModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="diagnosticsModalTitle">تست اتصال فروشگاه‌ها</h2>
+          <button class="modal-close" data-close="diagnosticsModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <p class="hint" id="diagnosticsHint">بررسی مستقیم پاسخ‌دهی، زمان تاخیر و تعداد کالاهای دریافتی از ۵ فروشگاه بر اساس آدرس فعال.</p>
+          <div id="diagnosticsList" class="diag-list"></div>
+        </div>
+        <div class="sheet-footer">
+          <span id="diagnosticsMeta" class="hint"></span>
+          <button id="runDiagnosticsBtn" class="btn primary" type="button">
+            <span class="icon-slot" data-icon="refresh"></span>
+            <span>اجرای مجدد تست</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Camera Barcode Scanner Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="barcodeModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="barcodeModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="barcodeModalTitle">اسکن بارکد کالا</h2>
+          <button class="modal-close" data-close="barcodeModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="barcode-viewport" id="barcodeViewport">
+            <video id="barcodeVideo" playsinline muted autoplay></video>
+            <div class="barcode-reticle" aria-hidden="true"></div>
+            <div id="barcodeFallbackNotice" class="barcode-fallback hidden">
+              <span class="icon-slot" data-icon="camera"></span>
+              <p id="barcodeFallbackText">اسکن زنده در این مرورگر پشتیبانی نمی‌شود. می‌توانید عکس بگیرید یا بارکد را دستی وارد کنید.</p>
+            </div>
+          </div>
+          <div id="barcodeStatus" class="modal-msg"></div>
+          <div class="barcode-actions">
+            <label class="btn ghost barcode-photo-btn">
+              <span class="icon-slot" data-icon="camera"></span>
+              <span>گرفتن عکس بارکد</span>
+              <input id="barcodeFileInput" type="file" accept="image/*" capture="environment" hidden />
+            </label>
+          </div>
+          <div class="address-search-row barcode-manual-row">
+            <input id="barcodeManualInput" type="text" inputmode="numeric" placeholder="یا بارکد ۸ تا ۱۴ رقمی را وارد کنید" autocomplete="off" dir="ltr" />
+            <button id="barcodeManualBtn" class="btn primary" type="button">جستجو</button>
+          </div>
         </div>
       </div>
     </div>

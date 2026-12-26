@@ -62,6 +62,9 @@ const CART_KEY = 'takhfif:cart';
 const HISTORY_KEY = 'takhfif:searchHistory';
 const PRICE_HISTORY_KEY = 'takhfif:priceHistory';
 const VIEW_KEY = 'takhfif:viewMode';
+const FEED_CACHE_KEY = 'takhfif:feedCache';
+const FEED_CACHE_MAX = 6;
+const APP_VERSION_FALLBACK = '2.4';
 
 const state = {
   app: null,
@@ -1144,6 +1147,7 @@ function closeModal(id) {
   const el = $(id);
   if (!el) return;
   el.classList.add('hidden');
+  if (id === 'barcodeModal') stopBarcodeScanner();
   const idx = openModalsStack.lastIndexOf(id);
   if (idx >= 0) openModalsStack.splice(idx, 1);
 }
@@ -1285,6 +1289,335 @@ function showSkeletons(n = 6) {
   }
 }
 
+function currentAppVersion() {
+  const raw = isNativeAndroid() && typeof window.TakhfifNative?.getAppVersion === 'function'
+    ? window.TakhfifNative.getAppVersion()
+    : APP_VERSION_FALLBACK;
+  return String(raw || APP_VERSION_FALLBACK).trim().replace(/^v/i, '');
+}
+
+function compareVersions(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da !== db) return da > db ? 1 : -1;
+  }
+  return 0;
+}
+
+function feedCacheKey(mode, category, query) {
+  const addrIds = state.app?.addresses
+    ? (state.app.searchAll !== false && state.app.addresses.length > 1
+        ? state.app.addresses.map((a) => a.id).sort().join(',')
+        : state.app.address?.id || '')
+    : '';
+  return [
+    mode,
+    category?.id || '',
+    String(query || '').trim(),
+    state.sort,
+    [...state.selectedSites].sort().join(','),
+    addrIds,
+  ].join('|');
+}
+
+function setCacheChip(text = '') {
+  const chip = $('cacheStatusChip');
+  if (!chip) return;
+  if (!text) {
+    chip.hidden = true;
+    chip.textContent = '';
+    return;
+  }
+  chip.hidden = false;
+  chip.textContent = text;
+}
+
+function readFeedCache(key) {
+  const store = loadJson(FEED_CACHE_KEY, {});
+  const hit = store && typeof store === 'object' ? store[key] : null;
+  if (!hit || !hit.data || !Array.isArray(hit.data.groups)) return null;
+  return hit;
+}
+
+function writeFeedCache(key, data) {
+  if (!data || !Array.isArray(data.groups) || !data.groups.length) return;
+  try {
+    const store = loadJson(FEED_CACHE_KEY, {});
+    const next = store && typeof store === 'object' ? { ...store } : {};
+    // Keep cache compact (max 40 groups per feed, max FEED_CACHE_MAX feeds)
+    const compact = {
+      ...data,
+      groups: data.groups.slice(0, 40),
+    };
+    next[key] = { at: Date.now(), data: compact };
+    const entries = Object.entries(next).sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0));
+    const pruned = {};
+    for (const [k, v] of entries.slice(0, FEED_CACHE_MAX)) pruned[k] = v;
+    localStorage.setItem(FEED_CACHE_KEY, JSON.stringify(pruned));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+async function checkForUpdates(manual = false) {
+  const statusBox = $('updateCheckStatus');
+  const btn = $('checkUpdateBtn');
+  if (manual && statusBox) {
+    statusBox.hidden = false;
+    statusBox.className = 'update-check-status info';
+    statusBox.textContent = 'در حال بررسی آخرین نسخه در گیت‌هاب…';
+  }
+  if (manual && btn) btn.disabled = true;
+  try {
+    const res = await api('/api/update-check');
+    if (!res?.ok) {
+      if (manual && statusBox) {
+        statusBox.hidden = false;
+        statusBox.className = 'update-check-status error';
+        statusBox.textContent = res?.message || 'بررسی نسخه جدید ناموفق بود.';
+      }
+      return;
+    }
+    const localVer = currentAppVersion();
+    const remoteVer = String(res.version || res.latestTag || '').replace(/^v/i, '');
+    const isNewer = remoteVer && compareVersions(remoteVer, localVer) > 0;
+    const downloadUrl = safeUrl(res.apkUrl || res.htmlUrl);
+    if (isNewer) {
+      if (statusBox) {
+        statusBox.hidden = false;
+        statusBox.className = 'update-check-status ok';
+        statusBox.innerHTML = `نسخه جدید <b>${escapeHtml(res.latestTag || remoteVer)}</b> در دسترس است (نسخه فعلی: ${escapeHtml(localVer)}).` +
+          (downloadUrl
+            ? `<br><a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer">${icon('download', 15)} دانلود ${escapeHtml(res.apkName || 'نسخه جدید')}</a>`
+            : '');
+      }
+      const banner = $('updateBanner');
+      const bannerText = $('updateBannerText');
+      const bannerLink = $('updateBannerLink');
+      if (banner && bannerText && bannerLink) {
+        bannerText.textContent = `نسخه جدید تخفیف‌یاب (${faNum(remoteVer)}) آماده دانلود است`;
+        if (downloadUrl) {
+          bannerLink.href = downloadUrl;
+          bannerLink.hidden = false;
+        } else {
+          bannerLink.hidden = true;
+        }
+        banner.hidden = false;
+      }
+    } else if (manual && statusBox) {
+      statusBox.hidden = false;
+      statusBox.className = 'update-check-status ok';
+      statusBox.textContent = `شما از آخرین نسخه برنامه (${faNum(localVer)}) استفاده می‌کنید.`;
+    }
+  } catch (err) {
+    if (manual && statusBox) {
+      statusBox.hidden = false;
+      statusBox.className = 'update-check-status error';
+      statusBox.textContent = err?.message || 'خطا در بررسی نسخه جدید.';
+    }
+  } finally {
+    if (manual && btn) btn.disabled = false;
+  }
+}
+
+async function runDiagnostics() {
+  const list = $('diagnosticsList');
+  const meta = $('diagnosticsMeta');
+  const btn = $('runDiagnosticsBtn');
+  if (!list) return;
+  if (btn) btn.disabled = true;
+  if (meta) meta.textContent = 'در حال تست هم‌زمان ۵ فروشگاه…';
+  list.innerHTML = SITE_KEYS.map(
+    (k) => `<div class="diag-item"><div class="diag-main"><div class="diag-title">${escapeHtml(SITE_NAMES[k])}</div><div class="diag-detail">در حال بررسی…</div></div><div class="diag-metrics"><span class="skeleton sk-line" style="width:52px;height:18px;border-radius:999px"></span></div></div>`,
+  ).join('');
+  try {
+    const res = await api('/api/diagnostics');
+    const rows = Array.isArray(res?.results) ? res.results : [];
+    const okCount = rows.filter((r) => r.ok).length;
+    list.innerHTML = rows
+      .map((r) => {
+        const cls = r.ok ? 'ok' : 'fail';
+        const badge = r.ok ? 'متصل' : r.status ? `خطا ${faNum(r.status)}` : 'قطع';
+        const latency = `${faNum(Math.round(r.latencyMs || 0))} ms`;
+        const loginNote = r.loggedIn === true ? ' · وارد شده' : r.loggedIn === false ? ' · مهمان' : '';
+        return `
+          <div class="diag-item ${cls}">
+            <div class="diag-main">
+              <div class="diag-title">
+                ${icon(r.ok ? 'checkCircle' : 'alert', 16)}
+                <span>${escapeHtml(r.siteName || SITE_NAMES[r.site] || r.site)}</span>
+              </div>
+              <div class="diag-detail">${escapeHtml(r.detail || '')}${loginNote}</div>
+            </div>
+            <div class="diag-metrics">
+              <span class="diag-badge ${cls}">${badge}</span>
+              <span class="diag-latency">${latency}</span>
+            </div>
+          </div>`;
+      })
+      .join('');
+    if (meta) {
+      meta.textContent = `${faNum(okCount)} از ${faNum(rows.length)} فروشگاه متصل · ${escapeHtml(res?.address || '')}`;
+    }
+  } catch (err) {
+    list.innerHTML = `<div class="empty"><b>خطا در اجرای تست</b>${escapeHtml(err?.message || 'اتصال برقرار نشد')}</div>`;
+    if (meta) meta.textContent = '';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function openDiagnosticsModal() {
+  openModal('diagnosticsModal');
+  runDiagnostics();
+}
+
+let barcodeStream = null;
+let barcodeTimer = null;
+let barcodeBusy = false;
+
+function stopBarcodeScanner() {
+  if (barcodeTimer) {
+    clearTimeout(barcodeTimer);
+    barcodeTimer = null;
+  }
+  if (barcodeStream) {
+    barcodeStream.getTracks().forEach((t) => t.stop());
+    barcodeStream = null;
+  }
+  const video = $('barcodeVideo');
+  if (video) video.srcObject = null;
+  barcodeBusy = false;
+}
+
+function setBarcodeStatus(text, isError = false) {
+  const el = $('barcodeStatus');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `modal-msg${isError ? ' err' : ''}`;
+}
+
+async function submitBarcode(rawCode) {
+  const code = String(rawCode || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[^\d]/g, '');
+  if (code.length < 8 || code.length > 14) {
+    setBarcodeStatus('بارکد باید بین ۸ تا ۱۴ رقم باشد.', true);
+    return;
+  }
+  if (barcodeBusy) return;
+  barcodeBusy = true;
+  stopBarcodeScanner();
+  setBarcodeStatus(`بارکد ${faNum(code)} شناسایی شد — در حال یافتن نام کالا…`);
+  try {
+    const info = await api(`/api/barcode?code=${encodeURIComponent(code)}`);
+    const term = (info?.query || code).trim();
+    closeModal('barcodeModal');
+    const searchInput = $('searchInput');
+    const clearBtn = $('clearSearchBtn');
+    if (searchInput) searchInput.value = term;
+    if (clearBtn) clearBtn.classList.remove('hidden');
+    if (info?.found) showToast(`محصول شناسایی شد: ${info.name}`);
+    else showToast(`نام کالا پیدا نشد؛ جستجو با بارکد ${faNum(code)}`);
+    await doSearch(term);
+  } catch (err) {
+    barcodeBusy = false;
+    setBarcodeStatus(err?.message || 'خطا در جستجوی بارکد', true);
+  }
+}
+
+async function openBarcodeScanner() {
+  openModal('barcodeModal');
+  setBarcodeStatus('');
+  const manual = $('barcodeManualInput');
+  if (manual) manual.value = '';
+  const fallback = $('barcodeFallbackNotice');
+  const fallbackText = $('barcodeFallbackText');
+  const video = $('barcodeVideo');
+  const canDetect = typeof window.BarcodeDetector === 'function';
+  const canCamera = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+
+  if (!canCamera || !canDetect) {
+    if (fallback) fallback.classList.remove('hidden');
+    if (fallbackText) {
+      fallbackText.textContent = !canCamera
+        ? 'دسترسی به دوربین در این مرورگر فعال نیست. بارکد را به‌صورت دستی وارد کنید.'
+        : 'اسکن زنده در این WebView پشتیبانی نمی‌شود. می‌توانید بارکد را دستی وارد کنید یا از بخش گرفتن عکس استفاده کنید.';
+    }
+    return;
+  }
+
+  if (fallback) fallback.classList.add('hidden');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false,
+    });
+    // Guard against modal closed while permission prompt was open
+    if (!openModalsStack.includes('barcodeModal')) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    barcodeStream = stream;
+    video.srcObject = stream;
+    await video.play();
+    const detector = new window.BarcodeDetector({
+      formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
+    });
+    setBarcodeStatus('بارکد کالا را درون کادر قرار دهید.');
+    const tick = async () => {
+      if (!barcodeStream || barcodeBusy) return;
+      try {
+        if (video.readyState >= 2) {
+          const hits = await detector.detect(video);
+          if (hits && hits.length && hits[0].rawValue) {
+            await submitBarcode(hits[0].rawValue);
+            return;
+          }
+        }
+      } catch {
+        // Ignore single-frame detection errors
+      }
+      barcodeTimer = setTimeout(tick, 220);
+    };
+    tick();
+  } catch {
+    if (fallback) fallback.classList.remove('hidden');
+    if (fallbackText) {
+      fallbackText.textContent = 'اجازه دسترسی به دوربین داده نشد. می‌توانید بارکد را دستی وارد کنید.';
+    }
+  }
+}
+
+async function handleBarcodePhoto(file) {
+  if (!file) return;
+  if (typeof window.BarcodeDetector !== 'function') {
+    setBarcodeStatus('تشخیص خودکار بارکد از تصویر در این دستگاه پشتیبانی نمی‌شود؛ لطفاً عدد بارکد را دستی وارد کنید.', true);
+    return;
+  }
+  setBarcodeStatus('در حال بررسی تصویر بارکد…');
+  try {
+    const bitmap = await createImageBitmap(file);
+    const detector = new window.BarcodeDetector({
+      formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
+    });
+    const hits = await detector.detect(bitmap);
+    if (typeof bitmap.close === 'function') bitmap.close();
+    if (hits && hits.length && hits[0].rawValue) {
+      await submitBarcode(hits[0].rawValue);
+    } else {
+      setBarcodeStatus('بارکدی در تصویر پیدا نشد. تصویر واضح‌تری بگیرید یا عدد را دستی وارد کنید.', true);
+    }
+  } catch {
+    setBarcodeStatus('خواندن تصویر ناموفق بود. لطفاً بارکد را دستی وارد کنید.', true);
+  }
+}
+
 async function startLoad({ mode, category = null, query = '', fresh = false }) {
   if (!state.app?.address) {
     openModal('addressModal');
@@ -1306,18 +1639,38 @@ async function startLoad({ mode, category = null, query = '', fresh = false }) {
   renderCategories();
   syncBottomNav();
   setNotice('');
-  $('metaRow').hidden = true;
-  showSkeletons();
+
+  const cacheKey = feedCacheKey(mode, category, query);
+  const cached = !fresh ? readFeedCache(cacheKey) : null;
+  if (cached) {
+    // Instant stale-while-revalidate render without blocking skeleton flash
+    renderResults(cached.data, { fromCache: true });
+    setCacheChip('نمایش آخرین نتایج ذخیره‌شده — در حال به‌روزرسانی…');
+  } else {
+    setCacheChip('');
+    $('metaRow').hidden = true;
+    showSkeletons();
+  }
   updateSentinel();
+
   try {
-    const data = await api(feedUrl(1, fresh));
+    const data = await api(feedUrl(1, fresh || !!cached));
     if (seq !== state.reqSeq) return;
+    writeFeedCache(cacheKey, data);
+    setCacheChip('');
     renderResults(data);
   } catch (err) {
     if (seq !== state.reqSeq) return;
-    $('results').innerHTML = `<div class="empty"><b>خطا در دریافت اطلاعات</b>${escapeHtml(err.message)}</div>`;
-    state.shownCount = 0;
-    setNotice(err.message, 'error');
+    if (cached) {
+      // Keep cached results visible and warn user instead of wiping the screen
+      setCacheChip('آخرین نسخه ذخیره‌شده (آفلاین)');
+      setNotice(`به‌روزرسانی قیمت‌ها انجام نشد: ${err.message}`, 'info');
+    } else {
+      setCacheChip('');
+      $('results').innerHTML = `<div class="empty"><b>خطا در دریافت اطلاعات</b>${escapeHtml(err.message)}</div>`;
+      state.shownCount = 0;
+      setNotice(err.message, 'error');
+    }
   } finally {
     if (seq === state.reqSeq) {
       state.loading = false;
@@ -1375,29 +1728,31 @@ function appendGroups(groups) {
   return added;
 }
 
-function renderResults(data) {
+function renderResults(data, opts = {}) {
   const box = $('results');
   box.innerHTML = '';
   state.seenKeys = new Set();
   state.shownCount = 0;
   state.page = data.page || 1;
-  state.hasMore = !!data.hasMore;
+  state.hasMore = opts.fromCache ? false : !!data.hasMore;
   state.feedTitle = data.title;
   state.updatedAt = data.updatedAt;
   state.multiAddress = (data.addresses?.length || 0) > 1;
 
-  const msgs = [];
-  for (const e of data.errors || []) msgs.push(`${e.siteName}: ${e.message}`);
-  for (const n of data.notes || []) msgs.push(`${SITE_NAMES[n.site] || n.site}: ${n.message}`);
-  if (msgs.length) setNotice(msgs.join(' · '), data.errors?.length ? 'error' : 'info');
-  else setNotice('');
+  if (!opts.fromCache) {
+    const msgs = [];
+    for (const e of data.errors || []) msgs.push(`${e.siteName}: ${e.message}`);
+    for (const n of data.notes || []) msgs.push(`${SITE_NAMES[n.site] || n.site}: ${n.message}`);
+    if (msgs.length) setNotice(msgs.join(' · '), data.errors?.length ? 'error' : 'info');
+    else setNotice('');
+  }
 
   appendGroups(data.groups || []);
   if (!state.shownCount) {
     box.innerHTML = `<div class="empty"><b>چیزی پیدا نشد</b>عبارت دیگری امتحان کنید یا فروشگاه‌های بیشتری را فعال کنید.</div>`;
   }
   applyFilters();
-  prefetchNext();
+  if (!opts.fromCache) prefetchNext();
 }
 
 function renderCard(group) {
@@ -2129,6 +2484,24 @@ async function init() {
     $(`${site}Verify`).addEventListener('click', () => otpVerify(site));
   }
 
+  // Diagnostics, Update Checker & Barcode Scanner Bindings
+  $('openDiagnosticsBtn')?.addEventListener('click', openDiagnosticsModal);
+  $('runDiagnosticsBtn')?.addEventListener('click', runDiagnostics);
+  $('checkUpdateBtn')?.addEventListener('click', () => checkForUpdates(true));
+  $('updateBannerClose')?.addEventListener('click', () => {
+    $('updateBanner').hidden = true;
+  });
+  $('scanBarcodeBtn')?.addEventListener('click', openBarcodeScanner);
+  $('barcodeManualBtn')?.addEventListener('click', () => submitBarcode($('barcodeManualInput')?.value));
+  $('barcodeManualInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitBarcode($('barcodeManualInput')?.value);
+  });
+  $('barcodeFileInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleBarcodePhoto(file);
+    e.target.value = '';
+  });
+
   renderPresetCities();
   renderSiteToggles();
   renderSortChips();
@@ -2146,8 +2519,8 @@ async function init() {
   if (aboutVerEl) {
     const rawVer = isNativeAndroid() && typeof window.TakhfifNative?.getAppVersion === 'function'
       ? window.TakhfifNative.getAppVersion()
-      : '2.3';
-    aboutVerEl.textContent = `نسخه ${faNum(String(rawVer || '2.3').replace(/^v/, ''))}`;
+      : '2.4';
+    aboutVerEl.textContent = `نسخه ${faNum(String(rawVer || '2.4').replace(/^v/, ''))}`;
   }
 
   renderAddress();
@@ -2192,6 +2565,8 @@ async function init() {
   }
 
   setInterval(refreshPrices, AUTO_REFRESH_MS);
+  // Silent background update check against GitHub Releases
+  setTimeout(() => checkForUpdates(false), 1800);
 
   if (!isNativeAndroid() && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -44,17 +44,52 @@ window.__takhfifResolveHttp = (callbackId, rawJson) => {
       entry.reject(new Error(res.error || 'خطا در اتصال به شبکه'));
       return;
     }
+    const rawHeaders = res.headers && typeof res.headers === 'object' ? res.headers : {};
+    const lowerHeaders = new Map();
+    for (const [k, v] of Object.entries(rawHeaders)) {
+      lowerHeaders.set(String(k).toLowerCase(), String(v));
+    }
+    const setCookies = Array.isArray(res.setCookies) ? res.setCookies.map(String) : [];
+    const bodyText = res.text || '';
     entry.resolve({
       ok: !!res.ok,
       status: res.status,
-      text: async () => res.text || '',
-      json: async () => JSON.parse(res.text || '{}'),
-      headers: { get: () => null, getSetCookie: () => [] },
+      text: async () => bodyText,
+      json: async () => JSON.parse(bodyText || '{}'),
+      arrayBuffer: async () => new TextEncoder().encode(bodyText).buffer,
+      headers: {
+        get: (name) => {
+          const v = lowerHeaders.get(String(name || '').toLowerCase());
+          return v !== undefined ? v : null;
+        },
+        getSetCookie: () => [...setCookies],
+      },
     });
   } catch (err) {
     entry.reject(err);
   }
 };
+
+function normalizeHeaders(input) {
+  const out = {};
+  if (!input) return out;
+  if (typeof Headers !== 'undefined' && input instanceof Headers) {
+    input.forEach((v, k) => {
+      out[k] = String(v);
+    });
+    return out;
+  }
+  if (Array.isArray(input)) {
+    for (const pair of input) {
+      if (Array.isArray(pair) && pair.length >= 2) out[String(pair[0])] = String(pair[1]);
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(input)) {
+    if (v !== undefined && v !== null) out[k] = String(v);
+  }
+  return out;
+}
 
 export function isNativeAndroid() {
   return typeof window !== 'undefined' && typeof window.TakhfifNative?.httpRequest === 'function';
@@ -72,7 +107,8 @@ export function installNativeFetch() {
           JSON.stringify({
             url: String(url),
             method: options.method || 'GET',
-            headers: options.headers || {},
+            redirect: options.redirect || 'follow',
+            headers: normalizeHeaders(options.headers),
             body: typeof options.body === 'string' ? options.body : options.body ? String(options.body) : null,
           }),
         );
@@ -256,6 +292,133 @@ export async function nativeApi(path, options = {}) {
   if (route === 'GET /api/suggest') {
     const list = await sug.suggestions(url.searchParams.get('q') || '');
     return { suggestions: list };
+  }
+
+  if (route === 'GET /api/update-check') {
+    try {
+      const ghRes = await globalThis.__takhfifFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'takhfif-yab/2.4',
+        },
+      });
+      if (ghRes.status === 404) {
+        return {
+          ok: false,
+          reason: 'not_found',
+          message: 'نسخه منتشرشده‌ای در گیت‌هاب پیدا نشد یا مخزن خصوصی است.',
+        };
+      }
+      if (!ghRes.ok) {
+        return {
+          ok: false,
+          reason: 'http',
+          status: ghRes.status,
+          message: `پاسخ غیرمنتظره از گیت‌هاب (HTTP ${ghRes.status})`,
+        };
+      }
+      const rel = await ghRes.json();
+      const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+      const apkAsset = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
+      const safeGhUrl = (raw) =>
+        typeof raw === 'string' && /^https:\/\/github\.com\/aminsg\/takhfifyab(\/|$)/i.test(raw) ? raw : '';
+      return {
+        ok: true,
+        latestTag: String(rel?.tag_name || ''),
+        version: String(rel?.tag_name || '').replace(/^v/i, ''),
+        name: String(rel?.name || rel?.tag_name || ''),
+        body: String(rel?.body || '').slice(0, 600),
+        htmlUrl: safeGhUrl(rel?.html_url),
+        apkUrl: safeGhUrl(apkAsset?.browser_download_url),
+        apkName: apkAsset ? String(apkAsset.name) : '',
+        publishedAt: String(rel?.published_at || ''),
+      };
+    } catch {
+      return { ok: false, reason: 'network', message: 'اتصال به گیت‌هاب برقرار نشد.' };
+    }
+  }
+
+  if (route === 'GET /api/diagnostics') {
+    const loc = s.address;
+    const keys = Object.keys(adapters);
+    const results = await Promise.all(
+      keys.map(async (key) => {
+        const { name, mod } = adapters[key];
+        const started = Date.now();
+        const loggedIn = key === 'digikala' ? null : !!s[key];
+        try {
+          const val = await mod.deals(loc, s[key] || undefined, {
+            page: 1,
+            deviceId: s.deviceIds[key],
+            onSessionUpdate: (next) => {
+              if (next) {
+                s[key] = next;
+                saveLocalState(s);
+              }
+            },
+          });
+          const list = Array.isArray(val) ? val : val?.offers || [];
+          let detail = `${list.length} کالا دریافت شد`;
+          if (!Array.isArray(val) && val?.authExpired) {
+            detail = `نشست ورود منقضی شده (حالت مهمان) — ${list.length} کالا`;
+          } else if (!Array.isArray(val) && val?.mode === 'category') {
+            detail = `اتصال مهمان برقرار است — ${list.length} کالا`;
+          }
+          return {
+            site: key,
+            siteName: name,
+            ok: true,
+            status: 200,
+            latencyMs: Date.now() - started,
+            offersCount: list.length,
+            loggedIn,
+            detail,
+          };
+        } catch (err) {
+          return {
+            site: key,
+            siteName: name,
+            ok: false,
+            status: err?.status || 0,
+            latencyMs: Date.now() - started,
+            offersCount: 0,
+            loggedIn,
+            detail: err?.message || 'خطای اتصال به فروشگاه',
+          };
+        }
+      }),
+    );
+    return { checkedAt: new Date().toISOString(), address: loc?.label || '', results };
+  }
+
+  if (route === 'GET /api/barcode') {
+    const code = String(url.searchParams.get('code') || '').replace(/[^\d]/g, '');
+    if (code.length < 8 || code.length > 14) {
+      throw new Error('بارکد معتبر نیست (باید بین ۸ تا ۱۴ رقم باشد)');
+    }
+    try {
+      const offRes = await globalThis.__takhfifFetch(
+        `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`,
+        { headers: { 'User-Agent': 'takhfif-yab/2.4 (amin.aghazadeh0098@gmail.com)' } },
+      );
+      if (!offRes.ok) return { found: false, barcode: code, query: code };
+      const data = await offRes.json();
+      const p = data?.status === 1 ? data.product : null;
+      if (!p) return { found: false, barcode: code, query: code };
+      const name = String(p.product_name_fa || p.product_name || p.generic_name_fa || p.generic_name || '').trim();
+      const brand = String(p.brands || '').split(',')[0].trim();
+      const query = [name, brand].filter(Boolean).join(' ').trim() || code;
+      return {
+        found: !!name,
+        barcode: code,
+        name,
+        brand,
+        query,
+        image: typeof p.image_small_url === 'string' && /^https:\/\//i.test(p.image_small_url) ? p.image_small_url : '',
+      };
+    } catch {
+      return { found: false, barcode: code, query: code };
+    }
   }
 
   const locs = s.searchAll !== false && s.addresses.length > 1 ? s.addresses : [s.address];
