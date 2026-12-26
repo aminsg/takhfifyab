@@ -184,7 +184,8 @@ class MainActivity : AppCompatActivity() {
             override fun onPermissionRequest(request: PermissionRequest?) {
                 // Allow only local microphone access when invoked by voice search
                 if (request == null) return
-                val audioOnly = request.resources.all { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+                val audioOnly = request.resources.isNotEmpty() &&
+                    request.resources.all { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
                 if (audioOnly &&
                     ContextCompat.checkSelfPermission(
                         this@MainActivity,
