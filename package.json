@@ -1,0 +1,14 @@
+{
+  "name": "takhfif-yab",
+  "version": "1.0.0",
+  "description": "Compare supermarket discounts across Iranian online stores (Digikala Jet, Okala, Snapp Market)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

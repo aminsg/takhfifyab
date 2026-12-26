@@ -1,0 +1,497 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+
+import { getState, updateState, publicState, maskMobile } from './lib/state.js';
+import { HttpError } from './lib/http.js';
+import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
+import { groupOffers, sortGroups, dedupeOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
+import * as jet from './lib/sites/jet.js';
+import * as okala from './lib/sites/okala.js';
+import * as snapp from './lib/sites/snapp.js';
+import * as basalam from './lib/sites/basalam.js';
+import * as digikala from './lib/sites/digikala.js';
+import { suggestions } from './lib/suggest.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const PORT = Number(process.env.PORT || 3000);
+
+const ADAPTERS = {
+  jet: { name: 'دیجی‌کالا جت', search: jet.search, deals: jet.deals, amazing: jet.amazing },
+  okala: { name: 'اکالا', search: okala.search, deals: okala.deals, amazing: okala.amazing },
+  snapp: { name: 'اسنپ‌مارکت', search: snapp.search, deals: snapp.deals, amazing: snapp.amazing },
+  basalam: { name: 'باسلام', search: basalam.search, deals: basalam.deals, amazing: basalam.amazing },
+  digikala: {
+    name: 'هایپرمارکت دیجی‌کالا',
+    search: digikala.search,
+    deals: digikala.deals,
+    amazing: digikala.amazing,
+  },
+};
+
+const DEFAULT_SITES = ['jet', 'okala', 'snapp', 'basalam', 'digikala'];
+
+// Product categories. Each one is searched by keyword in every site.
+const CATEGORIES = [
+  { id: 'dairy', title: 'لبنیات', emoji: '🥛', query: 'لبنیات' },
+  { id: 'protein', title: 'گوشت و پروتئین', emoji: '🍗', query: 'گوشت', business: 'meat_shop' },
+  { id: 'fruit', title: 'میوه و سبزیجات', emoji: '🍎', query: 'میوه', business: 'produce' },
+  { id: 'drinks', title: 'نوشیدنی‌ها', emoji: '🧃', query: 'نوشیدنی' },
+  { id: 'snacks', title: 'تنقلات', emoji: '🍫', query: 'تنقلات' },
+  { id: 'breakfast', title: 'صبحانه', emoji: '🥣', query: 'صبحانه' },
+  { id: 'groceries', title: 'خواربار', emoji: '🛒', query: 'خواربار' },
+  { id: 'cleaning', title: 'شوینده و نظافت', emoji: '🧼', query: 'شوینده' },
+  { id: 'hygiene', title: 'بهداشتی', emoji: '🧴', query: 'بهداشتی' },
+];
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+};
+
+const cache = new Map();
+const CACHE_TTL = 120_000;
+
+function cacheGet(key) {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > CACHE_TTL) {
+    cache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function cacheSet(key, value) {
+  cache.set(key, { at: Date.now(), value });
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 100_000) {
+        reject(new HttpError('درخواست خیلی بزرگ است', 413));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new HttpError('فرمت درخواست نامعتبر است', 400));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function selectedSites(raw) {
+  const list = String(raw || DEFAULT_SITES.join(','))
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => ADAPTERS[s]);
+  return list.length ? list : DEFAULT_SITES;
+}
+
+function friendlySiteError(site, err) {
+  if (err.status === 401) return 'نیاز به ورود حساب کاربری';
+  if (err.status === 403) return 'سایت دسترسی این شبکه را بست (ممکن است به IP ایران نیاز باشد)';
+  if (err.status === 504) return 'مهلت اتصال تمام شد؛ دوباره تلاش کنید';
+  if (!err.status && /fetch failed|ENOTFOUND|ECONN|network/i.test(err.message || '')) {
+    return 'اتصال به سایت برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)';
+  }
+  return err.message || 'خطای ناشناخته';
+}
+
+async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {}) {
+  const session = getState();
+  const multi = locs.length > 1;
+  const tasks = [];
+  for (const key of siteKeys) for (const loc of locs) tasks.push({ key, loc });
+  const settled = await Promise.allSettled(
+    tasks.map(async ({ key, loc }) => {
+      const adapter = ADAPTERS[key];
+      const siteSession = session[key] || undefined;
+      if (mode === 'deals') return adapter.deals(loc, siteSession, { page });
+      if (mode === 'amazing') return adapter.amazing(loc, siteSession, { page });
+      return adapter.search(query, loc, siteSession, { page, ...extra });
+    }),
+  );
+  const offers = [];
+  const errors = [];
+  const notes = [];
+  let hasMore = false;
+  const addError = (key, loc, err) => {
+    const message = friendlySiteError(key, err) + (multi ? ` — آدرس: ${loc.label}` : '');
+    if (!errors.some((e) => e.site === key && e.message === message)) {
+      errors.push({ site: key, siteName: ADAPTERS[key].name, message });
+    }
+  };
+  const addNote = (site, message) => {
+    if (!notes.some((n) => n.site === site && n.message === message)) notes.push({ site, message });
+  };
+  settled.forEach((r, i) => {
+    const { key, loc } = tasks[i];
+    if (r.status === 'fulfilled') {
+      const value = r.value;
+      const list = Array.isArray(value) ? value : value.offers || [];
+      if (!Array.isArray(value) && value.hasMore) hasMore = true;
+      if (multi) {
+        for (const offer of list) {
+          offer.addressLabel = loc.label;
+          offer.addressId = loc.id;
+        }
+      }
+      offers.push(...list);
+      if (!Array.isArray(value) && value.mode === 'category') {
+        addNote(key, 'بدون ورود، جستجوی اکالا فقط بر اساس دسته‌بندی‌ها انجام شد');
+      }
+      if (mode === 'search' && key === 'snapp' && !list.length) {
+        addNote(key, 'در این آدرس نتیجه‌ای ندارد؛ اسنپ‌مارکت فقط در بعضی شهرها فروشگاه دارد');
+      }
+    } else {
+      addError(key, loc, r.reason);
+    }
+  });
+  if (siteKeys.includes('basalam')) {
+    addNote('basalam', 'باسلام فقط کالاهای دارای تخفیف را نشان می‌دهد');
+  }
+  return { offers: dedupeOffers(offers), errors, notes, hasMore };
+}
+
+function buildResponse({ title, mode, offers, sort, errors, notes, locs, page = 1, hasMore = false }) {
+  const groups = markBestValues(sortGroups(groupOffers(offers), sort));
+  return {
+    title,
+    mode,
+    address: locs[0],
+    addresses: locs.map((l) => ({ id: l.id, label: l.label })),
+    page,
+    hasMore: !!hasMore,
+    count: groups.length,
+    offersCount: offers.length,
+    groups,
+    errors,
+    notes,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function pageParam(url) {
+  return Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
+}
+
+/** Addresses to search with: all saved ones when «جستجو در همه آدرس‌ها» is on. */
+function searchLocations() {
+  const s = getState();
+  if (s.searchAll !== false && s.addresses.length > 1) return s.addresses;
+  return [s.address];
+}
+
+/** Make an address active and add it to the saved list (same place not added twice). */
+function saveAddress(address) {
+  const s = getState();
+  const list = [...s.addresses];
+  const same = list.find(
+    (a) =>
+      (Number(a.lat).toFixed(4) === Number(address.lat).toFixed(4) &&
+        Number(a.lon).toFixed(4) === Number(address.lon).toFixed(4)) ||
+      a.label === address.label,
+  );
+  const entry = same ? { ...same, ...address } : { id: randomUUID(), ...address };
+  const idx = list.findIndex((a) => a.id === entry.id);
+  if (idx >= 0) list[idx] = entry;
+  else list.push(entry);
+  updateState({ address: entry, addresses: list });
+  cache.clear();
+  return publicState();
+}
+
+async function handleApi(req, res, url) {
+  const route = `${req.method} ${url.pathname}`;
+
+  if (route === 'GET /api/state') {
+    return sendJson(res, 200, { ...publicState(), categories: CATEGORIES });
+  }
+
+  if (route === 'POST /api/address') {
+    const body = await readBody(req);
+    let address;
+    if (body.lat !== undefined && body.lon !== undefined) {
+      const lat = Number(body.lat);
+      const lon = Number(body.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new HttpError('مختصات نامعتبر است', 400);
+      }
+      let label = String(body.label || '').trim();
+      if (!label) {
+        try {
+          const found = await reverseGeocode(lat, lon);
+          label = found.label;
+        } catch {
+          label = `${lat}, ${lon}`;
+        }
+      }
+      address = { label: label || `${lat}, ${lon}`, lat, lon };
+    } else {
+      const found = await geocodeAddress(body.query);
+      address = { label: found.label, lat: found.lat, lon: found.lon };
+    }
+    return sendJson(res, 200, saveAddress(address));
+  }
+
+  if (route === 'POST /api/addresses/select') {
+    const body = await readBody(req);
+    const s = getState();
+    const found = s.addresses.find((a) => a.id === String(body.id || ''));
+    if (!found) throw new HttpError('آدرس پیدا نشد', 404);
+    updateState({ address: found });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/addresses/remove') {
+    const body = await readBody(req);
+    const id = String(body.id || '');
+    const s = getState();
+    const list = s.addresses.filter((a) => a.id !== id);
+    if (!list.length || list.length === s.addresses.length) throw new HttpError('آدرس پیدا نشد', 404);
+    const address = s.address.id === id ? list[0] : s.address;
+    updateState({ address, addresses: list });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/addresses/search-all') {
+    const body = await readBody(req);
+    updateState({ searchAll: !!body.enabled });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/okala/request-otp') {
+    const body = await readBody(req);
+    const result = await okala.requestOtp(body.mobile);
+    return sendJson(res, 200, { ok: true, mobile: result.mobile });
+  }
+
+  if (route === 'POST /api/okala/verify') {
+    const body = await readBody(req);
+    const tokens = await okala.verifyOtp(body.mobile, body.code);
+    updateState({ okala: tokens });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/okala/logout') {
+    updateState({ okala: null });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/jet/request-otp') {
+    const body = await readBody(req);
+    const result = await jet.requestOtp(body.mobile);
+    return sendJson(res, 200, { ok: true, mobile: result.mobile });
+  }
+
+  if (route === 'POST /api/jet/verify') {
+    const body = await readBody(req);
+    const account = await jet.verifyOtp(body.mobile, body.code);
+    updateState({ jet: account });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/jet/logout') {
+    updateState({ jet: null });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/snapp/request-otp') {
+    const body = await readBody(req);
+    const result = await snapp.requestOtp(body.mobile);
+    return sendJson(res, 200, { ok: true, mobile: result.mobile });
+  }
+
+  if (route === 'POST /api/snapp/verify') {
+    const body = await readBody(req);
+    const account = await snapp.verifyOtp(body.mobile, body.code);
+    updateState({ snapp: account });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/snapp/logout') {
+    updateState({ snapp: null });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/basalam/request-otp') {
+    const body = await readBody(req);
+    const result = await basalam.requestOtp(body.mobile);
+    return sendJson(res, 200, { ok: true, mobile: result.mobile });
+  }
+
+  if (route === 'POST /api/basalam/verify') {
+    const body = await readBody(req);
+    const account = await basalam.verifyOtp(body.mobile, body.code);
+    updateState({ basalam: account });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'POST /api/basalam/logout') {
+    updateState({ basalam: null });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
+  if (route === 'GET /api/suggest') {
+    const q = String(url.searchParams.get('q') || '').trim();
+    const list = await suggestions(q);
+    return sendJson(res, 200, { suggestions: list });
+  }
+
+  if (route === 'GET /api/deals') {
+    const locs = searchLocations();
+    const sort = url.searchParams.get('sort') || 'discount';
+    const siteKeys = selectedSites(url.searchParams.get('sites'));
+    const page = pageParam(url);
+    const fresh = url.searchParams.get('fresh') === '1';
+    const key = `deals:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const cached = fresh ? null : cacheGet(key);
+    if (cached) return sendJson(res, 200, cached);
+    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'deals', '', locs, page);
+    const data = buildResponse({ title: 'پیشنهادهای ویژه امروز', mode: 'deals', offers, sort, errors, notes, locs, page, hasMore });
+    cacheSet(key, data);
+    return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/amazing') {
+    const locs = searchLocations();
+    const sort = url.searchParams.get('sort') || 'discount';
+    const siteKeys = selectedSites(url.searchParams.get('sites'));
+    const page = pageParam(url);
+    const q = String(url.searchParams.get('q') || '').trim();
+    const fresh = url.searchParams.get('fresh') === '1';
+    const key = `amazing:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const cached = fresh ? null : cacheGet(key);
+    if (cached) return sendJson(res, 200, cached);
+    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'amazing', '', locs, page);
+    const tokens = q.length >= 2 ? tokenize(q) : [];
+    const filtered = tokens.length
+      ? offers.filter((o) => {
+          const words = normalizeText(o.title).split(' ');
+          return tokens.every((t) => words.some((w) => w === t || (t.length >= 4 && w.startsWith(t))));
+        })
+      : offers;
+    const title = tokens.length ? `شگفت‌انگیزها — نتیجه جستجو برای «${q}»` : 'شگفت‌انگیزها';
+    const data = buildResponse({ title, mode: 'amazing', offers: filtered, sort, errors, notes, locs, page, hasMore: hasMore && !tokens.length });
+    cacheSet(key, data);
+    return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/search') {
+    const q = String(url.searchParams.get('q') || '').trim();
+    if (q.length < 2) throw new HttpError('نام کالا را وارد کنید (حداقل ۲ حرف)', 400);
+    const locs = searchLocations();
+    const sort = url.searchParams.get('sort') || 'discount';
+    const siteKeys = selectedSites(url.searchParams.get('sites'));
+    const page = pageParam(url);
+    const fresh = url.searchParams.get('fresh') === '1';
+    const key = `search:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const cached = fresh ? null : cacheGet(key);
+    if (cached) return sendJson(res, 200, cached);
+    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', q, locs, page);
+    const data = buildResponse({ title: `نتیجه جستجو برای «${q}»`, mode: 'search', offers, sort, errors, notes, locs, page, hasMore });
+    cacheSet(key, data);
+    return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/category') {
+    const cat = CATEGORIES.find((c) => c.id === url.searchParams.get('id'));
+    if (!cat) throw new HttpError('دسته‌بندی پیدا نشد', 404);
+    const locs = searchLocations();
+    const sort = url.searchParams.get('sort') || 'discount';
+    const siteKeys = selectedSites(url.searchParams.get('sites'));
+    const page = pageParam(url);
+    const fresh = url.searchParams.get('fresh') === '1';
+    const key = `category:${cat.id}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const cached = fresh ? null : cacheGet(key);
+    if (cached) return sendJson(res, 200, cached);
+    const extra = cat.business ? { business: cat.business } : {};
+    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', cat.query, locs, page, extra);
+    const data = buildResponse({ title: `دسته‌بندی ${cat.title}`, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
+    cacheSet(key, data);
+    return sendJson(res, 200, data);
+  }
+
+  throw new HttpError('مسیر پیدا نشد', 404);
+}
+
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === '/') rel = '/index.html';
+  const filePath = path.join(PUBLIC_DIR, rel);
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    return res.end('Forbidden');
+  }
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Not found');
+    }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  try {
+    if (url.pathname.startsWith('/api/')) {
+      await handleApi(req, res, url);
+    } else {
+      serveStatic(req, res, url);
+    }
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (!res.headersSent) sendJson(res, status, { error: err.message || 'خطای سرور' });
+    else res.end();
+  }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Takhfif-Yab is running on http://localhost:${PORT}`);
+});
