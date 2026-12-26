@@ -26,6 +26,10 @@
     }
   ],
   "searchAll": true,
+  "deviceIds": {
+    "okala": "649ad91b-0472-4acc-b5c3-1e007d0d1eae",
+    "snapp": "23871ab8-5918-43ff-b9e6-2e047d9cf0be"
+  },
   "okala": null,
   "jet": null,
   "snapp": null,

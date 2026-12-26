@@ -2,18 +2,18 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>تخفیف‌یاب | مقایسه تخفیف سوپرمارکت‌های آنلاین</title>
-    <meta name="description" content="Compare supermarket discounts across Iranian online stores (Digikala Jet, Okala, Snapp Market, Basalam, Digikala Hypermarket)" />
+    <meta name="description" content="مقایسه هوشمند تخفیف و قیمت سوپرمارکت‌های آنلاین ایران (دیجی‌کالا جت، اکالا، اسنپ‌مارکت، باسلام، هایپرمارکت دیجی‌کالا)" />
     <meta property="og:title" content="تخفیف‌یاب | مقایسه تخفیف سوپرمارکت‌های آنلاین" />
-    <meta property="og:description" content="Compare supermarket discounts across Iranian online stores (Digikala Jet, Okala, Snapp Market, Basalam, Digikala Hypermarket)" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:description" content="مقایسه هوشمند تخفیف و قیمت سوپرمارکت‌های آنلاین ایران — قابل نصب روی اندروید بدون نیاز به سرور واسط" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#e23744" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="تخفیف‌یاب" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e23744'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='white'%3E%25%3C/text%3E%3C/svg%3E" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
     <script>
       try {
@@ -21,290 +21,423 @@
       } catch (e) {}
     </script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
-    <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
   </head>
   <body>
-    <header class="topbar">
-      <div class="wrap topbar-inner">
-        <div class="brand">
-          <span class="brand-mark">٪</span>
-          <div>
-            <h1>تخفیف‌یاب</h1>
-            <p>بهترین تخفیف‌های سوپرمارکت‌های آنلاین، یک‌جا</p>
-          </div>
-        </div>
-        <div class="topbar-side">
-          <div class="brand-sites">
-            <span class="site-dot jet" title="دیجی‌کالا جت"></span>
-            <span class="site-dot okala" title="اکالا"></span>
-            <span class="site-dot snapp" title="اسنپ‌مارکت"></span>
-            <span class="site-dot basalam" title="باسلام"></span>
-            <span class="site-dot digikala" title="هایپرمارکت دیجی‌کالا"></span>
-          </div>
-          <button id="themeBtn" class="theme-btn" type="button" aria-label="حالت تاریک" title="حالت تاریک">🌙</button>
+    <header class="appbar" id="appbar">
+      <div class="wrap appbar-inner">
+        <a href="./" class="brand" id="brandHome" aria-label="تخفیف‌یاب">
+          <img src="./icon.svg" alt="" class="brand-logo" width="32" height="32" />
+          <span class="brand-name">تخفیف‌یاب</span>
+        </a>
+
+        <button id="addressChipBtn" class="address-trigger" type="button" aria-label="تغییر آدرس تحویل">
+          <span class="icon-slot" data-icon="pin"></span>
+          <span class="address-trigger-text" id="addressTriggerLabel">در حال دریافت آدرس…</span>
+          <span class="icon-slot chev-sm" data-icon="chevronDown"></span>
+        </button>
+
+        <div class="appbar-actions">
+          <button id="favBtn" class="icon-action desktop-only" type="button" aria-label="علاقه‌مندی‌ها" title="علاقه‌مندی‌ها">
+            <span class="icon-slot" data-icon="heart"></span>
+            <span id="favCount" class="action-badge">۰</span>
+          </button>
+          <button id="cartBtn" class="icon-action desktop-only" type="button" aria-label="لیست خرید" title="لیست خرید">
+            <span class="icon-slot" data-icon="cart"></span>
+            <span id="cartCount" class="action-badge">۰</span>
+          </button>
+          <button id="accountsBtn" class="icon-action desktop-only" type="button" aria-label="حساب‌ها و تنظیمات" title="حساب‌ها و تنظیمات">
+            <span class="icon-slot" data-icon="user"></span>
+          </button>
+          <button id="themeBtn" class="icon-action" type="button" aria-label="تغییر حالت روشن یا تاریک" title="تغییر تم">
+            <span class="icon-slot" id="themeIcon" data-icon="moon"></span>
+          </button>
         </div>
       </div>
     </header>
 
-    <main class="wrap">
-      <section class="panel search-panel">
+    <main class="wrap main-content">
+      <section class="search-section" aria-label="جستجوی کالا">
         <div class="search-row">
           <div class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
-            <input id="searchInput" type="text" placeholder="نام کالا را بنویسید؛ مثلا شیر کم چرب، تخم مرغ، برنج" autocomplete="off" />
+            <span class="search-icon icon-slot" data-icon="search"></span>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="جستجو در ۵ سوپرمارکت (شیر، برنج، تخم‌مرغ…)"
+              autocomplete="off"
+              enterkeyhint="search"
+            />
+            <button id="clearSearchBtn" class="clear-search hidden" type="button" aria-label="پاک کردن جستجو">
+              <span class="icon-slot" data-icon="close"></span>
+            </button>
             <div id="suggestList" class="suggest-list hidden" role="listbox"></div>
           </div>
-                      <button id="voiceBtn" class="btn ghost" type="button" title="جستجوی صوتی">🎤</button>
-            <button id="searchBtn" class="btn primary">جستجو</button>
-          <button id="amazingBtn" class="btn amazing">
-            <span class="lbl-full">⚡ شگفت‌انگیزها</span><span class="lbl-short">⚡ شگفت</span>
+          <button id="voiceBtn" class="btn-icon-square" type="button" aria-label="جستجوی صوتی" title="جستجوی صوتی">
+            <span class="icon-slot" data-icon="mic"></span>
           </button>
-          <button id="dealsBtn" class="btn ghost">
-            <span class="lbl-full">🔥 بهترین تخفیف امروز</span><span class="lbl-short">🔥 تخفیف‌ها</span>
-          </button>
+          <button id="searchBtn" class="btn primary search-submit" type="button">جستجو</button>
         </div>
+        <div id="historyRow" class="history-row hidden" aria-label="جستجوهای اخیر"></div>
       </section>
 
-      <section class="panel tools-panel">
-        <div class="options">
-          <div class="sort-row">
-            <span class="sort-label">مرتب‌سازی:</span>
-            <div class="sort-chips" id="sortChips"></div>
-          </div>
-          <div class="site-toggles" id="siteToggles"></div>
-          <div class="quick-tools">
-            <button id="shareBtn" class="tool-btn" type="button">🔗 اشتراک‌گذاری</button>
-            <button id="favBtn" class="tool-btn" type="button">
-              ❤️ علاقه‌مندی‌ها <span id="favCount" class="tool-count">۰</span>
+      <section class="mode-strip" aria-label="بخش‌های تخفیف و دسته‌بندی‌ها">
+        <div class="category-rail" id="categoryChips"></div>
+      </section>
+
+      <section class="toolbar" aria-label="مرتب‌سازی و فیلترها">
+        <div class="toolbar-primary">
+          <div class="sort-rail" id="sortChips" role="tablist" aria-label="مرتب‌سازی"></div>
+          <div class="toolbar-controls">
+            <button id="filterOpenBtn" class="control-btn" type="button">
+              <span class="icon-slot" data-icon="filter"></span>
+              <span>فیلترها</span>
+              <span id="filterActiveCount" class="inline-count hidden">۰</span>
             </button>
-            <button id="cartBtn" class="tool-btn" type="button">
-              🛒 لیست خرید <span id="cartCount" class="tool-count">۰</span>
+            <button id="viewToggleBtn" class="control-btn icon-only" type="button" aria-label="تغییر نمایش شبکه‌ای یا لیستی" title="تغییر نمایش">
+              <span class="icon-slot" id="viewToggleIcon" data-icon="list"></span>
+            </button>
+            <button id="shareBtn" class="control-btn icon-only" type="button" aria-label="اشتراک‌گذاری لینک" title="اشتراک‌گذاری">
+              <span class="icon-slot" data-icon="share"></span>
+            </button>
+            <button id="refreshBtn" class="control-btn icon-only" type="button" aria-label="به‌روزرسانی قیمت‌ها" title="به‌روزرسانی">
+              <span class="icon-slot" data-icon="refresh"></span>
             </button>
           </div>
         </div>
-        <div class="filters-row">
-          <div class="filter-group discount-filter">
-            <span class="filter-label">حداقل تخفیف: <b id="minDiscountValue">۰٪</b></span>
-            <input
-              id="minDiscount"
-              class="range"
-              type="range"
-              min="0"
-              max="90"
-              step="1"
-              value="0"
-              aria-label="حداقل درصد تخفیف"
-            />
+        <div class="site-rail" id="siteToggles" aria-label="انتخاب فروشگاه‌ها"></div>
+      </section>
+
+      <div id="noticeBar" class="notice-bar" hidden></div>
+      <div class="feed-meta-row" id="metaRow" hidden>
+        <span id="meta" class="meta"></span>
+      </div>
+
+      <section id="results" class="results" aria-live="polite"></section>
+      <div id="feedEnd" class="feed-end" hidden></div>
+    </main>
+
+    <!-- Mobile Bottom Navigation Bar (Android Material 3 style) -->
+    <nav class="bottom-nav" aria-label="ناوبری اصلی">
+      <button type="button" class="nav-tab active" data-nav="deals">
+        <span class="icon-slot" data-icon="flame"></span>
+        <span>تخفیف‌ها</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav="amazing">
+        <span class="icon-slot" data-icon="bolt"></span>
+        <span>شگفت‌انگیز</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav="search">
+        <span class="icon-slot" data-icon="search"></span>
+        <span>جستجو</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav="cart">
+        <span class="nav-icon-wrap">
+          <span class="icon-slot" data-icon="cart"></span>
+          <span id="navCartBadge" class="nav-badge hidden">۰</span>
+        </span>
+        <span>سبد خرید</span>
+      </button>
+      <button type="button" class="nav-tab" data-nav="profile">
+        <span class="icon-slot" data-icon="user"></span>
+        <span>حساب و آدرس</span>
+      </button>
+    </nav>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite">
+      <span id="toastText"></span>
+      <button id="toastUndoBtn" class="toast-undo hidden" type="button">بازگردانی</button>
+    </div>
+
+    <!-- Filter Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="filterModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="filterModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="filterModalTitle">فیلتر پیشرفته</h2>
+          <button class="modal-close" data-close="filterModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="field-block">
+            <div class="field-label-row">
+              <label for="minDiscount">حداقل درصد تخفیف</label>
+              <b id="minDiscountValue">۰٪</b>
+            </div>
+            <input id="minDiscount" class="range" type="range" min="0" max="90" step="1" value="0" />
           </div>
-          <div class="filter-group price-filter">
-            <span class="filter-label">قیمت (تومان):</span>
-            <input id="minPrice" type="text" inputmode="numeric" placeholder="از قیمت" autocomplete="off" />
-            <span class="price-sep">تا</span>
-            <input id="maxPrice" type="text" inputmode="numeric" placeholder="تا قیمت" autocomplete="off" />
+
+          <div class="field-block">
+            <span class="field-label">محدوده قیمت (تومان)</span>
+            <div class="dual-inputs">
+              <input id="minPrice" type="text" inputmode="numeric" placeholder="حداقل قیمت" autocomplete="off" />
+              <span class="price-sep">تا</span>
+              <input id="maxPrice" type="text" inputmode="numeric" placeholder="حداکثر قیمت" autocomplete="off" />
+            </div>
+            <div id="priceFilterError" class="field-error hidden">حداقل قیمت نباید از حداکثر بیشتر باشد.</div>
           </div>
-          <div class="filter-group distance-filter">
-            <span class="filter-label">محدوده فروشگاه:</span>
-            <select id="maxDistance" aria-label="حداکثر فاصله فروشگاه">
-              <option value="">همه</option>
+
+          <div class="field-block">
+            <label class="field-label" for="maxDistance">محدوده فاصله فروشگاه</label>
+            <select id="maxDistance">
+              <option value="">همه فاصله‌ها</option>
               <option value="1">تا ۱ کیلومتر</option>
               <option value="3">تا ۳ کیلومتر</option>
               <option value="5">تا ۵ کیلومتر</option>
               <option value="10">تا ۱۰ کیلومتر</option>
             </select>
           </div>
-          <button id="clearFilters" class="tool-btn" type="button">✕ پاک کردن فیلترها</button>
-        </div>
-      </section>
 
-      <section class="panel categories-panel">
-        <div class="panel-head">
-          <div class="panel-title">دسته‌بندی محصولات</div>
-          <span class="panel-sub">پیش‌فرض «همه دسته‌ها» است؛ برای دیدن تخفیف‌های یک دسته، روی آن بزنید</span>
+          <label class="switch-row">
+            <span>
+              <strong>فقط تخفیف‌های واقعی</strong>
+              <small>حذف تخفیف‌های صوری که از میانه قیمت بازار گران‌ترند</small>
+            </span>
+            <input id="realDiscountOnly" type="checkbox" />
+          </label>
         </div>
-        <div class="category-grid" id="categoryChips"></div>
-      </section>
+        <div class="sheet-footer">
+          <button id="clearFilters" class="btn ghost" type="button">پاک کردن</button>
+          <button id="applyFiltersBtn" class="btn primary" type="button" data-close="filterModal">مشاهده نتایج</button>
+        </div>
+      </div>
+    </div>
 
-      <section class="panel setup-panel">
-        <div class="setup-grid">
-          <div class="setup-col">
-            <button class="panel-head setup-toggle" type="button" aria-expanded="false" aria-controls="addressBody">
-              <span class="panel-title"><span class="step">۱</span> آدرس تحویل</span>
-              <span class="collapse-meta">
-                <span class="collapse-sum" id="addressSummary"></span>
-                <span class="chev" aria-hidden="true">▾</span>
-              </span>
-            </button>
-            <div class="setup-body" id="addressBody">
-              <div class="address-row">
-                <input id="addressInput" type="text" placeholder="مثلا: تهران، ونک" autocomplete="off" />
-                <button id="addressBtn" class="btn primary">پیدا کن</button>
-                <button id="locationBtn" class="btn ghost" type="button">📍 موقعیت فعلی (GPS)</button>
-                <button id="mapPickBtn" class="btn ghost" type="button">🗺 انتخاب از روی نقشه</button>
-              </div>
-              <div class="chips" id="cityChips"></div>
-              <div class="current-address" id="currentAddress">در حال خواندن آدرس…</div>
-              <div class="address-list-wrap">
-                <div class="address-list-head">
-                  <span class="filter-label">آدرس‌های من</span>
-                  <label class="search-all-toggle hidden" id="searchAllWrap">
-                    <input type="checkbox" id="searchAll" checked />
-                    جستجو در همه آدرس‌ها
-                  </label>
-                </div>
-                <div class="address-list" id="addressList"></div>
-              </div>
-              <p class="hint">
-                برای عوض کردن شهر روی یکی از شهرهای بالا بزنید یا نام محله را بنویسید. هر آدرسی که تنظیم کنید در
-                «آدرس‌های من» ذخیره می‌شود. اگر چند آدرس داشته باشید، برنامه با همه آن‌ها جستجو می‌کند و روی هر کارت
-                می‌نویسد قیمت از کدام آدرس است. برای مقایسه، جستجو با یک آدرس را از تیک «جستجو در همه آدرس‌ها» بردارید.
-                قیمت و موجودی هر سایت به فروشگاه‌های اطراف همان آدرس بستگی دارد.
-              </p>
-            </div>
+    <!-- Address & Location Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="addressModal">
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="addressModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="addressModalTitle">آدرس‌های تحویل</h2>
+          <button class="modal-close" data-close="addressModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="address-search-row">
+            <input id="addressInput" type="text" placeholder="نام محله یا شهر؛ مثلاً تهران، ونک" autocomplete="off" />
+            <button id="addressBtn" class="btn primary" type="button">ثبت</button>
           </div>
-          <div class="setup-col">
-            <button class="panel-head setup-toggle" type="button" aria-expanded="false" aria-controls="accountsBody">
-              <span class="panel-title"><span class="step">۲</span> حساب‌های کاربری</span>
-              <span class="collapse-meta">
-                <span class="collapse-sum" id="accountsSummary"></span>
-                <span class="chev" aria-hidden="true">▾</span>
-              </span>
+          <div class="address-quick-btns">
+            <button id="locationBtn" class="btn ghost" type="button">
+              <span class="icon-slot" data-icon="gps"></span>
+              <span>موقعیت فعلی (GPS)</span>
             </button>
-            <div class="setup-body" id="accountsBody">
-              <div class="accounts" id="accounts"></div>
-              <p class="hint">
-                بدون ورود هم برنامه کار می‌کند. ورود به اکالا جستجوی متنی دقیق را باز می‌کند.
-              </p>
-            </div>
+            <button id="mapPickBtn" class="btn ghost" type="button">
+              <span class="icon-slot" data-icon="map"></span>
+              <span>انتخاب از روی نقشه</span>
+            </button>
           </div>
-        </div>
-      </section>
 
-      <div id="status" class="status" hidden></div>
-      <div id="meta" class="meta" hidden></div>
-      <section id="results" class="results"></section>
-      <div id="feedEnd" class="feed-end" hidden></div>
-    </main>
+          <div class="current-address" id="currentAddress">در حال خواندن آدرس…</div>
 
-    <!-- Okala login modal -->
-    <div class="modal-backdrop hidden" id="okalaModal">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="okalaModalTitle">
-        <button class="modal-close" data-close="okalaModal" aria-label="بستن">×</button>
-        <h2 id="okalaModalTitle">ورود به اکالا</h2>
-        <div id="okalaStepPhone">
-          <p class="hint">شماره موبایل حساب اکالا را وارد کنید تا کد پیامکی فرستاده شود.</p>
-          <input id="okalaMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
-          <button id="okalaSendCode" class="btn primary block">دریافت کد پیامکی</button>
+          <div class="address-list-head">
+            <span class="field-label">آدرس‌های ذخیره‌شده</span>
+            <label class="search-all-toggle hidden" id="searchAllWrap">
+              <input type="checkbox" id="searchAll" checked />
+              جستجو در همه آدرس‌ها
+            </label>
+          </div>
+          <div class="address-list" id="addressList"></div>
+
+          <div class="field-block">
+            <span class="field-label">شهرهای پرکاربرد</span>
+            <div class="chips" id="cityChips"></div>
+          </div>
+          <p class="hint">
+            آدرس‌ها و موقعیت‌ها فقط برای استعلام فروشگاه‌های نزدیک ارسال می‌شوند و روی دستگاه شما ذخیره می‌مانند.
+          </p>
         </div>
-        <div id="okalaStepCode" class="hidden">
-          <p class="hint">کد پیامک‌شده به شماره <b id="okalaMaskedMobile"></b> را وارد کنید.</p>
-          <input id="okalaCode" type="text" inputmode="numeric" placeholder="مثلا ۱۲۳۴۵" autocomplete="one-time-code" />
-          <button id="okalaVerify" class="btn primary block">تایید و ورود</button>
-          <button id="okalaResend" class="btn ghost block">ارسال دوباره کد</button>
-        </div>
-        <div id="okalaModalMsg" class="modal-msg"></div>
       </div>
     </div>
 
-    <!-- Jet login modal -->
-    <div class="modal-backdrop hidden" id="jetModal">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="jetModalTitle">
-        <button class="modal-close" data-close="jetModal" aria-label="بستن">×</button>
-        <h2 id="jetModalTitle">ورود به دیجی‌کالا جت</h2>
-        <div id="jetStepPhone">
-          <p class="hint">شماره موبایل حساب دیجی‌کالا جت را وارد کنید تا کد پیامکی فرستاده شود. بدون ورود هم جستجو و پیشنهادها کار می‌کند.</p>
-          <input id="jetMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
-          <button id="jetSendCode" class="btn primary block">دریافت کد پیامکی</button>
+    <!-- Accounts & Settings Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="accountsModal">
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="accountsModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="accountsModalTitle">حساب‌ها و تنظیمات</h2>
+          <button class="modal-close" data-close="accountsModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
         </div>
-        <div id="jetStepCode" class="hidden">
-          <p class="hint">کد پیامک‌شده به شماره <b id="jetMaskedMobile"></b> را وارد کنید.</p>
-          <input id="jetCode" type="text" inputmode="numeric" placeholder="مثلا ۱۲۳۴۵" autocomplete="one-time-code" />
-          <button id="jetVerify" class="btn primary block">تایید و ورود</button>
-          <button id="jetResend" class="btn ghost block">ارسال دوباره کد</button>
+        <div class="sheet-body">
+          <div class="security-note">
+            <span class="icon-slot" data-icon="shield"></span>
+            <span id="storageModeNote">بدون نیاز به ورود هم برنامه کار می‌کند. ورود به اکالا جستجوی متنی دقیق را فعال می‌کند.</span>
+          </div>
+          <div class="mobile-profile-shortcuts">
+            <button id="openFavFromProfile" class="btn ghost" type="button">
+              <span class="icon-slot" data-icon="heart"></span>
+              <span>علاقه‌مندی‌ها (<b id="profileFavCount">۰</b>)</span>
+            </button>
+            <button id="openAddrFromProfile" class="btn ghost" type="button">
+              <span class="icon-slot" data-icon="pin"></span>
+              <span>مدیریت آدرس‌ها</span>
+            </button>
+          </div>
+          <div class="accounts" id="accounts"></div>
         </div>
-        <div id="jetModalMsg" class="modal-msg"></div>
       </div>
     </div>
 
-    <!-- Snapp Market login modal -->
-    <div class="modal-backdrop hidden" id="snappModal">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="snappModalTitle">
-        <button class="modal-close" data-close="snappModal" aria-label="بستن">×</button>
-        <h2 id="snappModalTitle">ورود به اسنپ‌مارکت</h2>
-        <div id="snappStepPhone">
-          <p class="hint">شماره موبایل حساب اسنپ‌مارکت را وارد کنید تا کد پیامکی فرستاده شود. بدون ورود هم جستجو و حراج‌ها کار می‌کند.</p>
-          <input id="snappMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
-          <button id="snappSendCode" class="btn primary block">دریافت کد پیامکی</button>
-        </div>
-        <div id="snappStepCode" class="hidden">
-          <p class="hint">کد پیامک‌شده به شماره <b id="snappMaskedMobile"></b> را وارد کنید.</p>
-          <input id="snappCode" type="text" inputmode="numeric" placeholder="مثلا ۱۲۳۴۵۶" autocomplete="one-time-code" />
-          <button id="snappVerify" class="btn primary block">تایید و ورود</button>
-          <button id="snappResend" class="btn ghost block">ارسال دوباره کد</button>
-        </div>
-        <div id="snappModalMsg" class="modal-msg"></div>
-      </div>
-    </div>
-
-    <!-- Basalam login modal -->
-    <div class="modal-backdrop hidden" id="basalamModal">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="basalamModalTitle">
-        <button class="modal-close" data-close="basalamModal" aria-label="بستن">×</button>
-        <h2 id="basalamModalTitle">ورود به باسلام</h2>
-        <div id="basalamStepPhone">
-          <p class="hint">شماره موبایل حساب باسلام را وارد کنید تا کد پیامکی فرستاده شود. بدون ورود هم جستجو کار می‌کند.</p>
-          <input id="basalamMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
-          <button id="basalamSendCode" class="btn primary block">دریافت کد پیامکی</button>
-        </div>
-        <div id="basalamStepCode" class="hidden">
-          <p class="hint">کد پیامک‌شده به شماره <b id="basalamMaskedMobile"></b> را وارد کنید.</p>
-          <input id="basalamCode" type="text" inputmode="numeric" placeholder="مثلا ۱۲۳۴۵" autocomplete="one-time-code" />
-          <button id="basalamVerify" class="btn primary block">تایید و ورود</button>
-          <button id="basalamResend" class="btn ghost block">ارسال دوباره کد</button>
-        </div>
-        <div id="basalamModalMsg" class="modal-msg"></div>
-      </div>
-    </div>
-
-    <!-- Favorites modal -->
-    <!-- Map picker modal -->
+    <!-- Map Picker Modal -->
     <div class="modal-backdrop hidden" id="mapModal">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mapModalTitle">
-        <button class="modal-close" data-close="mapModal" aria-label="بستن">×</button>
-        <h2 id="mapModalTitle">انتخاب نقطه روی نقشه</h2>
-        <p class="hint">روی نقشه کلیک کنید تا نقطهٔ مدنظر انتخاب شود. با چرخ ماوس یا دکمه‌های + و − زوم کنید.</p>
-        <div id="mapContainer" style="height:420px;border-radius:12px;overflow:hidden;"></div>
-        <div class="map-pick-bar">
-          <span id="mapSelectedCoords" class="hint">هیچ نقطه‌ای انتخاب نشده</span>
-          <div>
-            <button id="mapZoomIn" class="btn ghost" type="button">+</button>
-            <button id="mapZoomOut" class="btn ghost" type="button">−</button>
-            <button id="mapPickConfirm" class="btn primary" type="button" disabled>تأیید این نقطه</button>
-          </div>
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="mapModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="mapModalTitle">انتخاب نقطه روی نقشه</h2>
+          <button class="modal-close" data-close="mapModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
         </div>
-        <div id="mapModalMsg" class="modal-msg"></div>
+        <div class="sheet-body">
+          <p class="hint">روی نقشه بزنید تا نقطه تحویل مشخص شود. نقشه روی آدرس فعلی شما باز می‌شود.</p>
+          <div id="mapContainer" class="map-container"></div>
+          <div class="map-pick-bar">
+            <span id="mapSelectedCoords" class="hint">هیچ نقطه‌ای انتخاب نشده</span>
+            <div class="map-controls">
+              <button id="mapZoomIn" class="btn ghost" type="button" aria-label="بزرگ‌نمایی">+</button>
+              <button id="mapZoomOut" class="btn ghost" type="button" aria-label="کوچک‌نمایی">−</button>
+              <button id="mapPickConfirm" class="btn primary" type="button" disabled>تأیید موقعیت</button>
+            </div>
+          </div>
+          <div id="mapModalMsg" class="modal-msg"></div>
+        </div>
       </div>
     </div>
 
+    <!-- OTP Login Modals (Okala / Jet / Snapp / Basalam) -->
+    <div class="modal-backdrop hidden" id="okalaModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="okalaModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="okalaModalTitle">ورود به اکالا</h2>
+          <button class="modal-close" data-close="okalaModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
+        </div>
+        <div class="sheet-body">
+          <div id="okalaStepPhone">
+            <p class="hint">شماره موبایل حساب اکالا را وارد کنید تا کد پیامکی فرستاده شود.</p>
+            <input id="okalaMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
+            <button id="okalaSendCode" class="btn primary block" type="button">دریافت کد پیامکی</button>
+          </div>
+          <div id="okalaStepCode" class="hidden">
+            <p class="hint">کد پیامک‌شده به شماره <b id="okalaMaskedMobile"></b> را وارد کنید.</p>
+            <input id="okalaCode" type="text" inputmode="numeric" placeholder="کد تایید" autocomplete="one-time-code" />
+            <button id="okalaVerify" class="btn primary block" type="button">تایید و ورود</button>
+            <button id="okalaResend" class="btn ghost block" type="button">ارسال دوباره کد</button>
+          </div>
+          <div id="okalaModalMsg" class="modal-msg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="jetModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="jetModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="jetModalTitle">ورود به دیجی‌کالا جت</h2>
+          <button class="modal-close" data-close="jetModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
+        </div>
+        <div class="sheet-body">
+          <div id="jetStepPhone">
+            <p class="hint">شماره موبایل حساب دیجی‌کالا جت را وارد کنید. بدون ورود هم جستجو فعال است.</p>
+            <input id="jetMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
+            <button id="jetSendCode" class="btn primary block" type="button">دریافت کد پیامکی</button>
+          </div>
+          <div id="jetStepCode" class="hidden">
+            <p class="hint">کد پیامک‌شده به شماره <b id="jetMaskedMobile"></b> را وارد کنید.</p>
+            <input id="jetCode" type="text" inputmode="numeric" placeholder="کد تایید" autocomplete="one-time-code" />
+            <button id="jetVerify" class="btn primary block" type="button">تایید و ورود</button>
+            <button id="jetResend" class="btn ghost block" type="button">ارسال دوباره کد</button>
+          </div>
+          <div id="jetModalMsg" class="modal-msg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="snappModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="snappModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="snappModalTitle">ورود به اسنپ‌مارکت</h2>
+          <button class="modal-close" data-close="snappModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
+        </div>
+        <div class="sheet-body">
+          <div id="snappStepPhone">
+            <p class="hint">شماره موبایل حساب اسنپ‌مارکت را وارد کنید. بدون ورود هم جستجو و حراج‌ها فعال‌اند.</p>
+            <input id="snappMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
+            <button id="snappSendCode" class="btn primary block" type="button">دریافت کد پیامکی</button>
+          </div>
+          <div id="snappStepCode" class="hidden">
+            <p class="hint">کد پیامک‌شده به شماره <b id="snappMaskedMobile"></b> را وارد کنید.</p>
+            <input id="snappCode" type="text" inputmode="numeric" placeholder="کد تایید" autocomplete="one-time-code" />
+            <button id="snappVerify" class="btn primary block" type="button">تایید و ورود</button>
+            <button id="snappResend" class="btn ghost block" type="button">ارسال دوباره کد</button>
+          </div>
+          <div id="snappModalMsg" class="modal-msg"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="basalamModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="basalamModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="basalamModalTitle">ورود به باسلام</h2>
+          <button class="modal-close" data-close="basalamModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
+        </div>
+        <div class="sheet-body">
+          <div id="basalamStepPhone">
+            <p class="hint">شماره موبایل حساب باسلام را وارد کنید. بدون ورود هم جستجو فعال است.</p>
+            <input id="basalamMobile" type="tel" inputmode="tel" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" />
+            <button id="basalamSendCode" class="btn primary block" type="button">دریافت کد پیامکی</button>
+          </div>
+          <div id="basalamStepCode" class="hidden">
+            <p class="hint">کد پیامک‌شده به شماره <b id="basalamMaskedMobile"></b> را وارد کنید.</p>
+            <input id="basalamCode" type="text" inputmode="numeric" placeholder="کد تایید" autocomplete="one-time-code" />
+            <button id="basalamVerify" class="btn primary block" type="button">تایید و ورود</button>
+            <button id="basalamResend" class="btn ghost block" type="button">ارسال دوباره کد</button>
+          </div>
+          <div id="basalamModalMsg" class="modal-msg"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Favorites Bottom Sheet -->
     <div class="modal-backdrop hidden" id="favModal">
-      <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="favModalTitle">
-        <button class="modal-close" data-close="favModal" aria-label="بستن">×</button>
-        <h2 id="favModalTitle">علاقه‌مندی‌ها</h2>
-        <div id="favList" class="list-modal"></div>
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="favModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="favModalTitle">علاقه‌مندی‌ها و تاریخچه قیمت</h2>
+          <button class="modal-close" data-close="favModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
+        </div>
+        <div class="sheet-body">
+          <div id="favList" class="list-modal"></div>
+        </div>
       </div>
     </div>
 
-    <!-- Shopping list modal -->
+    <!-- Smart Shopping List & Basket Comparison Bottom Sheet -->
     <div class="modal-backdrop hidden" id="cartModal">
-      <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="cartModalTitle">
-        <button class="modal-close" data-close="cartModal" aria-label="بستن">×</button>
-        <h2 id="cartModalTitle">لیست خرید</h2>
-        <div id="cartList" class="list-modal"></div>
-        <div id="cartSummary" class="cart-summary"></div>
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="cartModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="cartModalTitle">لیست خرید و مقایسه سبد</h2>
+          <button class="modal-close" data-close="cartModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
+        </div>
+        <div class="sheet-body">
+          <div id="basketCompareBox" class="basket-compare hidden"></div>
+          <div id="cartList" class="list-modal"></div>
+          <div id="cartSummary" class="cart-summary"></div>
+        </div>
       </div>
     </div>
 
-    <script src="/vendor/leaflet/leaflet.js"></script>
-    <script type="module" src="/app.js"></script>
+    <script src="./vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

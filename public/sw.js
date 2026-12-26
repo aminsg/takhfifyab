@@ -1,13 +1,16 @@
-const CACHE = 'takhfif-yab-v1';
+const CACHE = 'takhfif-yab-v2';
 const SHELL = [
-  '/',
-  '/index.html',
-  '/styles.css',
-  '/app.js',
-  '/manifest.webmanifest',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-512.png',
+  './',
+  './index.html',
+  './styles.css',
+  './app.js',
+  './icons.js',
+  './native-bridge.js',
+  './icon.svg',
+  './manifest.webmanifest',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,10 +36,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // API answers must always be fresh.
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network first, fall back to the cached copy when offline.
   event.respondWith(
     fetch(req)
       .then((res) => {

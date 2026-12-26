@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
-import { getState, updateState, publicState, maskMobile } from './lib/state.js';
+import { getState, getDeviceId, updateState, publicState } from './lib/state.js';
 import { HttpError } from './lib/http.js';
 import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
 import { groupOffers, sortGroups, dedupeOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
@@ -34,17 +34,17 @@ const ADAPTERS = {
 
 const DEFAULT_SITES = ['jet', 'okala', 'snapp', 'basalam', 'digikala'];
 
-// Product categories. Each one is searched by keyword in every site.
+// Product categories with cohesive Material-style SVG icon identifiers.
 const CATEGORIES = [
-  { id: 'dairy', title: 'لبنیات', emoji: '🥛', query: 'لبنیات' },
-  { id: 'protein', title: 'گوشت و پروتئین', emoji: '🍗', query: 'گوشت', business: 'meat_shop' },
-  { id: 'fruit', title: 'میوه و سبزیجات', emoji: '🍎', query: 'میوه', business: 'produce' },
-  { id: 'drinks', title: 'نوشیدنی‌ها', emoji: '🧃', query: 'نوشیدنی' },
-  { id: 'snacks', title: 'تنقلات', emoji: '🍫', query: 'تنقلات' },
-  { id: 'breakfast', title: 'صبحانه', emoji: '🥣', query: 'صبحانه' },
-  { id: 'groceries', title: 'خواربار', emoji: '🛒', query: 'خواربار' },
-  { id: 'cleaning', title: 'شوینده و نظافت', emoji: '🧼', query: 'شوینده' },
-  { id: 'hygiene', title: 'بهداشتی', emoji: '🧴', query: 'بهداشتی' },
+  { id: 'dairy', title: 'لبنیات', icon: 'dairy', query: 'لبنیات' },
+  { id: 'protein', title: 'گوشت و پروتئین', icon: 'protein', query: 'گوشت', business: 'meat_shop' },
+  { id: 'fruit', title: 'میوه و سبزیجات', icon: 'fruit', query: 'میوه', business: 'produce' },
+  { id: 'drinks', title: 'نوشیدنی‌ها', icon: 'drinks', query: 'نوشیدنی' },
+  { id: 'snacks', title: 'تنقلات', icon: 'snacks', query: 'تنقلات' },
+  { id: 'breakfast', title: 'صبحانه', icon: 'breakfast', query: 'صبحانه' },
+  { id: 'groceries', title: 'خواربار', icon: 'groceries', query: 'خواربار' },
+  { id: 'cleaning', title: 'شوینده و نظافت', icon: 'cleaning', query: 'شوینده' },
+  { id: 'hygiene', title: 'بهداشتی', icon: 'hygiene', query: 'بهداشتی' },
 ];
 
 const MIME = {
@@ -54,6 +54,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
@@ -118,8 +119,8 @@ function selectedSites(raw) {
 }
 
 function friendlySiteError(site, err) {
-  if (err.status === 401) return 'نیاز به ورود حساب کاربری';
-  if (err.status === 403) return 'سایت دسترسی این شبکه را بست (ممکن است به IP ایران نیاز باشد)';
+  if (err.status === 401) return 'نیاز به ورود مجدد حساب کاربری';
+  if (err.status === 403) return 'سایت دسترسی این شبکه را بست (در گوشی داخل ایران بدون واسط کار می‌کند)';
   if (err.status === 504) return 'مهلت اتصال تمام شد؛ دوباره تلاش کنید';
   if (!err.status && /fetch failed|ENOTFOUND|ECONN|network/i.test(err.message || '')) {
     return 'اتصال به سایت برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)';
@@ -136,9 +137,17 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
     tasks.map(async ({ key, loc }) => {
       const adapter = ADAPTERS[key];
       const siteSession = session[key] || undefined;
-      if (mode === 'deals') return adapter.deals(loc, siteSession, { page });
-      if (mode === 'amazing') return adapter.amazing(loc, siteSession, { page });
-      return adapter.search(query, loc, siteSession, { page, ...extra });
+      const callOpts = {
+        page,
+        ...extra,
+        deviceId: key === 'okala' || key === 'snapp' ? getDeviceId(key) : undefined,
+        onSessionUpdate: (nextSession) => {
+          if (nextSession) updateState({ [key]: nextSession });
+        },
+      };
+      if (mode === 'deals') return adapter.deals(loc, siteSession, callOpts);
+      if (mode === 'amazing') return adapter.amazing(loc, siteSession, callOpts);
+      return adapter.search(query, loc, siteSession, callOpts);
     }),
   );
   const offers = [];
@@ -167,7 +176,9 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
         }
       }
       offers.push(...list);
-      if (!Array.isArray(value) && value.mode === 'category') {
+      if (!Array.isArray(value) && value.authExpired) {
+        addNote(key, 'نشست ورود منقضی شده است؛ جستجو به‌صورت مهمان انجام شد');
+      } else if (!Array.isArray(value) && value.mode === 'category') {
         addNote(key, 'بدون ورود، جستجوی اکالا فقط بر اساس دسته‌بندی‌ها انجام شد');
       }
       if (mode === 'search' && key === 'snapp' && !list.length) {
@@ -295,13 +306,13 @@ async function handleApi(req, res, url) {
 
   if (route === 'POST /api/okala/request-otp') {
     const body = await readBody(req);
-    const result = await okala.requestOtp(body.mobile);
+    const result = await okala.requestOtp(body.mobile, { deviceId: getDeviceId('okala') });
     return sendJson(res, 200, { ok: true, mobile: result.mobile });
   }
 
   if (route === 'POST /api/okala/verify') {
     const body = await readBody(req);
-    const tokens = await okala.verifyOtp(body.mobile, body.code);
+    const tokens = await okala.verifyOtp(body.mobile, body.code, { deviceId: getDeviceId('okala') });
     updateState({ okala: tokens });
     cache.clear();
     return sendJson(res, 200, publicState());
@@ -341,7 +352,7 @@ async function handleApi(req, res, url) {
 
   if (route === 'POST /api/snapp/verify') {
     const body = await readBody(req);
-    const account = await snapp.verifyOtp(body.mobile, body.code);
+    const account = await snapp.verifyOtp(body.mobile, body.code, { deviceId: getDeviceId('snapp') });
     updateState({ snapp: account });
     cache.clear();
     return sendJson(res, 200, publicState());
@@ -459,8 +470,8 @@ async function handleApi(req, res, url) {
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
-  const filePath = path.join(PUBLIC_DIR, rel);
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  const filePath = path.resolve(PUBLIC_DIR, `.${rel}`);
+  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
