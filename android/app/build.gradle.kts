@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val rawVersionName = System.getenv("APP_VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() && !it.contains("main") && !it.contains("master") } ?: "2.8.2"
+val rawVersionName = System.getenv("APP_VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() && !it.contains("main") && !it.contains("master") } ?: "2.8.3"
 val rawVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull()?.coerceAtLeast(1) ?: 2080000
 
 android {

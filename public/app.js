@@ -122,7 +122,7 @@ const FEED_CACHE_KEY = 'takhfif:feedCache';
 const FEED_CACHE_MAX = 6;
 const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
-const APP_VERSION_FALLBACK = '2.8.2';
+const APP_VERSION_FALLBACK = '2.8.3';
 
 const state = {
   app: null,

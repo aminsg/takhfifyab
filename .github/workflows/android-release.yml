@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. v2.8.2). Leave empty for auto tag.'
+        description: 'Release version tag (e.g. v2.8.3). Leave empty for auto tag.'
         required: false
         default: ''
 
@@ -61,7 +61,7 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Decode optional release keystore
+      - name: Decode release keystore
         id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -69,21 +69,25 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.keystore
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "label=امضا شده با کلید ثابت Release" >> "$GITHUB_OUTPUT"
-            echo "Permanent release keystore configured."
-          else
-            MISSING=""
-            [ -z "$KEYSTORE_BASE64" ] && MISSING="$MISSING ANDROID_KEYSTORE_BASE64"
-            [ -z "$KEYSTORE_PASSWORD" ] && MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
-            [ -z "$KEY_ALIAS" ] && MISSING="$MISSING ANDROID_KEY_ALIAS"
-            [ -z "$KEY_PASSWORD" ] && MISSING="$MISSING ANDROID_KEY_PASSWORD"
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "label=امضا شده با کلید موقت Debug" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Release Signing Not Configured::Missing secrets:$MISSING. Falling back to debug keystore; future updates may require uninstalling the previous APK. See README.md for permanent keystore setup."
+          MISSING=""
+          [ -z "$KEYSTORE_BASE64" ] && MISSING="$MISSING ANDROID_KEYSTORE_BASE64"
+          [ -z "$KEYSTORE_PASSWORD" ] && MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && MISSING="$MISSING ANDROID_KEY_ALIAS"
+          [ -z "$KEY_PASSWORD" ] && MISSING="$MISSING ANDROID_KEY_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            echo "::error title=Release Signing Not Configured::Missing secrets:$MISSING. Set the 4 ANDROID_KEYSTORE_* secrets (Settings -> Secrets and variables -> Actions) so every APK is signed with the same permanent key and updates install over older versions."
+            echo "Error: missing secrets:$MISSING" >&2
+            echo "See README.md -> تنظیم کلید امضای ثابت Release" >&2
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release.keystore
+          if [ ! -s android/app/release.keystore ]; then
+            echo "::error title=Invalid Keystore Secret::ANDROID_KEYSTORE_BASE64 could not be decoded to a keystore file."
+            exit 1
+          fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "label=امضا شده با کلید ثابت Release" >> "$GITHUB_OUTPUT"
+          echo "Permanent release keystore configured."
 
       - name: Determine release tag and Android version code
         id: tag
@@ -135,7 +139,7 @@ jobs:
             echo "### Takhfif-Yab Android Build (${VER})"
             echo "- **APK:** \`TakhfifYab-${SAFE_VER}.apk\`"
             echo "- **versionCode:** ${{ steps.tag.outputs.code }}"
-            echo "- **Signing:** ${{ steps.keystore.outputs.signed == 'true' && 'Permanent Release Keystore' || 'Temporary Debug Keystore (set ANDROID_KEYSTORE_* secrets for seamless updates)' }}"
+            echo "            - **Signing:** Permanent Release Keystore"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
@@ -159,7 +163,7 @@ jobs:
             - **وضعیت امضا:** ${{ steps.keystore.outputs.label }}
             - **versionCode:** ${{ steps.tag.outputs.code }}
 
-            > برای آپدیت بدون حذف نسخه قبلی، امضای APK باید با نسخه نصب‌شده یکسان باشد. اگر این بیلد با کلید موقت Debug امضا شده باشد، نصب مستقیم روی نسخه قبلی ممکن نیست و باید ۴ Secret کلید ثابت Release را در مخزن تنظیم کنید.
+            > برای آپدیت بدون حذف نسخه قبلی، امضای APK باید با نسخه نصب‌شده یکسان باشد. این نسخه با کلید ثابت Release امضا شده است؛ اگر نسخه قدیمی روی گوشی با کلید Debug نصب شده بود، فقط همین یک بار باید آن را حذف و این نسخه را نصب کنید.
 
             ### نصب
             فایل APK پیوست‌شده را دانلود و روی اندروید ۷ به بالا (Android 7+) نصب کنید.

@@ -453,9 +453,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.8.2"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.8.3"
             } catch (_: Throwable) {
-                "2.8.2"
+                "2.8.3"
             }
         }
 

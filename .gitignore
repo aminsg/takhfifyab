@@ -8,6 +8,7 @@ takhfifyab.zip
 takhfifyab-*.zip
 *.jks
 *.keystore
+keystore-base64.txt
 android/app/release.keystore
 android/app/src/main/assets/www/
 .cloud-attachments/
