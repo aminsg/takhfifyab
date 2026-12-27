@@ -1,29 +1,35 @@
 {
   "name": "تخفیف‌یاب | مقایسه تخفیف سوپرمارکت‌های آنلاین",
   "short_name": "تخفیف‌یاب",
-  "description": "بهترین تخفیف‌های سوپرمارکت‌های آنلاین ایران را یک‌جا مقایسه کنید.",
+  "description": "مقایسه هوشمند تخفیف و قیمت سوپرمارکت‌های آنلاین ایران — وب، PWA و اندروید بدون نیاز به سرور واسط",
   "lang": "fa",
   "dir": "rtl",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f3f5f9",
+  "background_color": "#f3f5f8",
   "theme_color": "#e23744",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable-512.png",
+      "src": "./icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

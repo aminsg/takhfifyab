@@ -1,0 +1,13 @@
+node_modules/
+data/state.json
+*.log
+.env
+out/
+shot-*.png
+takhfifyab.zip
+*.jks
+*.keystore
+android/app/release.keystore
+android/app/src/main/assets/www/
+.cloud-attachments/
+

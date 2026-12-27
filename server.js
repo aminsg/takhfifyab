@@ -4,8 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
-import { getState, updateState, publicState, maskMobile } from './lib/state.js';
-import { HttpError } from './lib/http.js';
+import { getState, getDeviceId, updateState, publicState } from './lib/state.js';
+import { HttpError, rawFetch } from './lib/http.js';
 import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
 import { groupOffers, sortGroups, dedupeOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
 import * as jet from './lib/sites/jet.js';
@@ -13,6 +13,8 @@ import * as okala from './lib/sites/okala.js';
 import * as snapp from './lib/sites/snapp.js';
 import * as basalam from './lib/sites/basalam.js';
 import * as digikala from './lib/sites/digikala.js';
+import * as snappfood from './lib/sites/snappfood.js';
+import { collectStores, getStoreContent, STORE_ADAPTERS } from './lib/stores.js';
 import { suggestions } from './lib/suggest.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +25,7 @@ const ADAPTERS = {
   jet: { name: 'دیجی‌کالا جت', search: jet.search, deals: jet.deals, amazing: jet.amazing },
   okala: { name: 'اکالا', search: okala.search, deals: okala.deals, amazing: okala.amazing },
   snapp: { name: 'اسنپ‌مارکت', search: snapp.search, deals: snapp.deals, amazing: snapp.amazing },
+  snappfood: { name: 'اسنپ فود', search: snappfood.search, deals: snappfood.deals, amazing: snappfood.amazing },
   basalam: { name: 'باسلام', search: basalam.search, deals: basalam.deals, amazing: basalam.amazing },
   digikala: {
     name: 'هایپرمارکت دیجی‌کالا',
@@ -32,19 +35,19 @@ const ADAPTERS = {
   },
 };
 
-const DEFAULT_SITES = ['jet', 'okala', 'snapp', 'basalam', 'digikala'];
+const DEFAULT_SITES = ['jet', 'okala', 'snapp', 'snappfood', 'basalam', 'digikala'];
 
-// Product categories. Each one is searched by keyword in every site.
+// Product categories with cohesive Material-style SVG icon identifiers.
 const CATEGORIES = [
-  { id: 'dairy', title: 'لبنیات', emoji: '🥛', query: 'لبنیات' },
-  { id: 'protein', title: 'گوشت و پروتئین', emoji: '🍗', query: 'گوشت', business: 'meat_shop' },
-  { id: 'fruit', title: 'میوه و سبزیجات', emoji: '🍎', query: 'میوه', business: 'produce' },
-  { id: 'drinks', title: 'نوشیدنی‌ها', emoji: '🧃', query: 'نوشیدنی' },
-  { id: 'snacks', title: 'تنقلات', emoji: '🍫', query: 'تنقلات' },
-  { id: 'breakfast', title: 'صبحانه', emoji: '🥣', query: 'صبحانه' },
-  { id: 'groceries', title: 'خواربار', emoji: '🛒', query: 'خواربار' },
-  { id: 'cleaning', title: 'شوینده و نظافت', emoji: '🧼', query: 'شوینده' },
-  { id: 'hygiene', title: 'بهداشتی', emoji: '🧴', query: 'بهداشتی' },
+  { id: 'dairy', title: 'لبنیات', icon: 'dairy', query: 'لبنیات' },
+  { id: 'protein', title: 'گوشت و پروتئین', icon: 'protein', query: 'گوشت', business: 'meat_shop' },
+  { id: 'fruit', title: 'میوه و سبزیجات', icon: 'fruit', query: 'میوه', business: 'produce' },
+  { id: 'drinks', title: 'نوشیدنی‌ها', icon: 'drinks', query: 'نوشیدنی' },
+  { id: 'snacks', title: 'تنقلات', icon: 'snacks', query: 'تنقلات' },
+  { id: 'breakfast', title: 'صبحانه', icon: 'breakfast', query: 'صبحانه' },
+  { id: 'groceries', title: 'خواربار', icon: 'groceries', query: 'خواربار' },
+  { id: 'cleaning', title: 'شوینده و نظافت', icon: 'cleaning', query: 'شوینده' },
+  { id: 'hygiene', title: 'بهداشتی', icon: 'hygiene', query: 'بهداشتی' },
 ];
 
 const MIME = {
@@ -54,6 +57,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
@@ -118,8 +122,8 @@ function selectedSites(raw) {
 }
 
 function friendlySiteError(site, err) {
-  if (err.status === 401) return 'نیاز به ورود حساب کاربری';
-  if (err.status === 403) return 'سایت دسترسی این شبکه را بست (ممکن است به IP ایران نیاز باشد)';
+  if (err.status === 401) return 'نیاز به ورود مجدد حساب کاربری';
+  if (err.status === 403) return 'سایت دسترسی این شبکه را بست (در گوشی داخل ایران بدون واسط کار می‌کند)';
   if (err.status === 504) return 'مهلت اتصال تمام شد؛ دوباره تلاش کنید';
   if (!err.status && /fetch failed|ENOTFOUND|ECONN|network/i.test(err.message || '')) {
     return 'اتصال به سایت برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)';
@@ -136,9 +140,17 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
     tasks.map(async ({ key, loc }) => {
       const adapter = ADAPTERS[key];
       const siteSession = session[key] || undefined;
-      if (mode === 'deals') return adapter.deals(loc, siteSession, { page });
-      if (mode === 'amazing') return adapter.amazing(loc, siteSession, { page });
-      return adapter.search(query, loc, siteSession, { page, ...extra });
+      const callOpts = {
+        page,
+        ...extra,
+        deviceId: key === 'okala' || key === 'snapp' ? getDeviceId(key) : undefined,
+        onSessionUpdate: (nextSession) => {
+          if (nextSession) updateState({ [key]: nextSession });
+        },
+      };
+      if (mode === 'deals') return adapter.deals(loc, siteSession, callOpts);
+      if (mode === 'amazing') return adapter.amazing(loc, siteSession, callOpts);
+      return adapter.search(query, loc, siteSession, callOpts);
     }),
   );
   const offers = [];
@@ -167,7 +179,9 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
         }
       }
       offers.push(...list);
-      if (!Array.isArray(value) && value.mode === 'category') {
+      if (!Array.isArray(value) && value.authExpired) {
+        addNote(key, 'نشست ورود منقضی شده است؛ جستجو به‌صورت مهمان انجام شد');
+      } else if (!Array.isArray(value) && value.mode === 'category') {
         addNote(key, 'بدون ورود، جستجوی اکالا فقط بر اساس دسته‌بندی‌ها انجام شد');
       }
       if (mode === 'search' && key === 'snapp' && !list.length) {
@@ -179,6 +193,9 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
   });
   if (siteKeys.includes('basalam')) {
     addNote('basalam', 'باسلام فقط کالاهای دارای تخفیف را نشان می‌دهد');
+  }
+  if (siteKeys.includes('snappfood') && (mode === 'deals' || mode === 'amazing') && !offers.some((o) => o.site === 'snappfood')) {
+    addNote('snappfood', 'فود پارتی اسنپ فود در این ساعت فعال نیست یا در این آدرس رستورانی ندارد');
   }
   return { offers: dedupeOffers(offers), errors, notes, hasMore };
 }
@@ -253,10 +270,10 @@ async function handleApi(req, res, url) {
           const found = await reverseGeocode(lat, lon);
           label = found.label;
         } catch {
-          label = `${lat}, ${lon}`;
+          label = `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`;
         }
       }
-      address = { label: label || `${lat}, ${lon}`, lat, lon };
+      address = { label: label || `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`, lat, lon };
     } else {
       const found = await geocodeAddress(body.query);
       address = { label: found.label, lat: found.lat, lon: found.lon };
@@ -293,15 +310,32 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, publicState());
   }
 
+  if (route === 'POST /api/addresses/rename') {
+    const body = await readBody(req);
+    const id = String(body.id || '');
+    const label = String(body.label || '').trim().slice(0, 80);
+    if (!label) throw new HttpError('نام آدرس را وارد کنید', 400);
+    const s = getState();
+    const idx = s.addresses.findIndex((a) => a.id === id);
+    if (idx < 0) throw new HttpError('آدرس پیدا نشد', 404);
+    const updated = { ...s.addresses[idx], label };
+    const list = [...s.addresses];
+    list[idx] = updated;
+    const address = s.address.id === id ? updated : s.address;
+    updateState({ address, addresses: list });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
   if (route === 'POST /api/okala/request-otp') {
     const body = await readBody(req);
-    const result = await okala.requestOtp(body.mobile);
+    const result = await okala.requestOtp(body.mobile, { deviceId: getDeviceId('okala') });
     return sendJson(res, 200, { ok: true, mobile: result.mobile });
   }
 
   if (route === 'POST /api/okala/verify') {
     const body = await readBody(req);
-    const tokens = await okala.verifyOtp(body.mobile, body.code);
+    const tokens = await okala.verifyOtp(body.mobile, body.code, { deviceId: getDeviceId('okala') });
     updateState({ okala: tokens });
     cache.clear();
     return sendJson(res, 200, publicState());
@@ -341,7 +375,7 @@ async function handleApi(req, res, url) {
 
   if (route === 'POST /api/snapp/verify') {
     const body = await readBody(req);
-    const account = await snapp.verifyOtp(body.mobile, body.code);
+    const account = await snapp.verifyOtp(body.mobile, body.code, { deviceId: getDeviceId('snapp') });
     updateState({ snapp: account });
     cache.clear();
     return sendJson(res, 200, publicState());
@@ -384,12 +418,17 @@ async function handleApi(req, res, url) {
     const sort = url.searchParams.get('sort') || 'discount';
     const siteKeys = selectedSites(url.searchParams.get('sites'));
     const page = pageParam(url);
+    const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `deals:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const key = `deals:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'deals', '', locs, page);
-    const data = buildResponse({ title: 'پیشنهادهای ویژه امروز', mode: 'deals', offers, sort, errors, notes, locs, page, hasMore });
+    const useSearch = q.length >= 2;
+    const { offers, errors, notes, hasMore } = useSearch
+      ? await collectFromSites(siteKeys, 'search', q, locs, page)
+      : await collectFromSites(siteKeys, 'deals', '', locs, page);
+    const title = useSearch ? `پیشنهادهای ویژه — «${q}»` : 'پیشنهادهای ویژه امروز';
+    const data = buildResponse({ title, mode: 'deals', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);
     return sendJson(res, 200, data);
   }
@@ -442,15 +481,223 @@ async function handleApi(req, res, url) {
     const sort = url.searchParams.get('sort') || 'discount';
     const siteKeys = selectedSites(url.searchParams.get('sites'));
     const page = pageParam(url);
+    const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `category:${cat.id}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const key = `category:${cat.id}:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
     const extra = cat.business ? { business: cat.business } : {};
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', cat.query, locs, page, extra);
-    const data = buildResponse({ title: `دسته‌بندی ${cat.title}`, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
+    const searchTerm = q.length >= 2 ? q : cat.query;
+    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', searchTerm, locs, page, extra);
+    const title = q.length >= 2 ? `دسته‌بندی ${cat.title} — «${q}»` : `دسته‌بندی ${cat.title}`;
+    const data = buildResponse({ title, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);
     return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/stores') {
+    const locs = searchLocations();
+    const siteKeys = selectedSites(url.searchParams.get('sites'));
+    const fresh = url.searchParams.get('fresh') === '1';
+    const key = `stores:${JSON.stringify(locs)}:${siteKeys.join(',')}`;
+    const cached = fresh ? null : cacheGet(key);
+    if (cached) return sendJson(res, 200, cached);
+    const session = getState();
+    const callOptsFor = (site) => ({
+      deviceId: site === 'okala' || site === 'snapp' ? getDeviceId(site) : undefined,
+      onSessionUpdate: (next) => {
+        if (next) updateState({ [site]: next });
+      },
+    });
+    const result = await collectStores({ siteKeys, locs, session, adapters: STORE_ADAPTERS, callOptsFor });
+    const data = {
+      title: 'فروشگاه‌های منطقه شما',
+      addresses: locs.map((l) => ({ id: l.id, label: l.label })),
+      count: result.stores.length,
+      stores: result.stores,
+      errors: result.errors,
+      notes: result.notes,
+      updatedAt: new Date().toISOString(),
+    };
+    cacheSet(key, data);
+    return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/store') {
+    const site = String(url.searchParams.get('site') || '').trim();
+    const id = String(url.searchParams.get('id') || '').trim();
+    if (!STORE_ADAPTERS[site] || !id) throw new HttpError('فروشگاه پیدا نشد', 404);
+    const s = getState();
+    const addrId = String(url.searchParams.get('addressId') || '').trim();
+    const address = (addrId && s.addresses.find((a) => a.id === addrId)) || s.address;
+    const session = getState();
+    const callOptsFor = (key) => ({
+      deviceId: key === 'okala' || key === 'snapp' ? getDeviceId(key) : undefined,
+      onSessionUpdate: (next) => {
+        if (next) updateState({ [key]: next });
+      },
+    });
+    try {
+      const data = await getStoreContent({
+        site,
+        id,
+        address,
+        query: String(url.searchParams.get('q') || '').trim(),
+        category: String(url.searchParams.get('category') || '').trim(),
+        page: pageParam(url),
+        session,
+        adapters: STORE_ADAPTERS,
+        callOptsFor,
+      });
+      return sendJson(res, 200, data);
+    } catch (err) {
+      const message = friendlySiteError(site, err);
+      throw new HttpError(message, err.status || 500);
+    }
+  }
+
+  if (route === 'GET /api/update-check') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    try {
+      const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'takhfif-yab/2.6',
+        },
+        signal: controller.signal,
+      });
+      if (ghRes.status === 404) {
+        return sendJson(res, 200, {
+          ok: false,
+          reason: 'not_found',
+          message: 'نسخه منتشرشده‌ای در گیت‌هاب پیدا نشد یا مخزن خصوصی است.',
+        });
+      }
+      if (!ghRes.ok) {
+        return sendJson(res, 200, {
+          ok: false,
+          reason: 'http',
+          status: ghRes.status,
+          message: `پاسخ غیرمنتظره از گیت‌هاب (HTTP ${ghRes.status})`,
+        });
+      }
+      const rel = await ghRes.json();
+      const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+      const apkAsset = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
+      const safeGhUrl = (raw) =>
+        typeof raw === 'string' && /^https:\/\/github\.com\/aminsg\/takhfifyab(\/|$)/i.test(raw) ? raw : '';
+      return sendJson(res, 200, {
+        ok: true,
+        latestTag: String(rel?.tag_name || ''),
+        version: String(rel?.tag_name || '').replace(/^v/i, ''),
+        name: String(rel?.name || rel?.tag_name || ''),
+        body: String(rel?.body || '').slice(0, 600),
+        htmlUrl: safeGhUrl(rel?.html_url),
+        apkUrl: safeGhUrl(apkAsset?.browser_download_url),
+        apkName: apkAsset ? String(apkAsset.name) : '',
+        publishedAt: String(rel?.published_at || ''),
+      });
+    } catch {
+      return sendJson(res, 200, {
+        ok: false,
+        reason: 'network',
+        message: 'اتصال به گیت‌هاب برقرار نشد.',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (route === 'GET /api/diagnostics') {
+    const s = getState();
+    const loc = s.address;
+    const results = await Promise.all(
+      DEFAULT_SITES.map(async (key) => {
+        const adapter = ADAPTERS[key];
+        const started = Date.now();
+        const loggedIn = key === 'digikala' ? null : !!s[key];
+        try {
+          const val = await adapter.deals(loc, s[key] || undefined, {
+            page: 1,
+            deviceId: key === 'okala' || key === 'snapp' ? getDeviceId(key) : undefined,
+            onSessionUpdate: (next) => {
+              if (next) updateState({ [key]: next });
+            },
+          });
+          const list = Array.isArray(val) ? val : val?.offers || [];
+          const latencyMs = Date.now() - started;
+          let detail = `${list.length} کالا دریافت شد`;
+          if (!Array.isArray(val) && val?.authExpired) {
+            detail = `نشست ورود منقضی شده (حالت مهمان) — ${list.length} کالا`;
+          } else if (!Array.isArray(val) && val?.mode === 'category') {
+            detail = `اتصال مهمان برقرار است — ${list.length} کالا`;
+          }
+          return {
+            site: key,
+            siteName: adapter.name,
+            ok: true,
+            status: 200,
+            latencyMs,
+            offersCount: list.length,
+            loggedIn,
+            detail,
+          };
+        } catch (err) {
+          return {
+            site: key,
+            siteName: adapter.name,
+            ok: false,
+            status: err?.status || 0,
+            latencyMs: Date.now() - started,
+            offersCount: 0,
+            loggedIn,
+            detail: friendlySiteError(key, err),
+          };
+        }
+      }),
+    );
+    return sendJson(res, 200, {
+      checkedAt: new Date().toISOString(),
+      address: loc?.label || '',
+      results,
+    });
+  }
+
+  if (route === 'GET /api/barcode') {
+    const code = String(url.searchParams.get('code') || '').replace(/[^\d]/g, '');
+    if (code.length < 8 || code.length > 14) {
+      throw new HttpError('بارکد معتبر نیست (باید بین ۸ تا ۱۴ رقم باشد)', 400);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
+        headers: { 'User-Agent': 'takhfif-yab/2.6 (amin.aghazadeh0098@gmail.com)' },
+        signal: controller.signal,
+      });
+      if (!offRes.ok) {
+        return sendJson(res, 200, { found: false, barcode: code, query: code });
+      }
+      const data = await offRes.json();
+      const p = data?.status === 1 ? data.product : null;
+      if (!p) return sendJson(res, 200, { found: false, barcode: code, query: code });
+      const name = String(p.product_name_fa || p.product_name || p.generic_name_fa || p.generic_name || '').trim();
+      const brand = String(p.brands || '').split(',')[0].trim();
+      const query = [name, brand].filter(Boolean).join(' ').trim() || code;
+      return sendJson(res, 200, {
+        found: !!name,
+        barcode: code,
+        name,
+        brand,
+        query,
+        image: typeof p.image_small_url === 'string' && /^https:\/\//i.test(p.image_small_url) ? p.image_small_url : '',
+      });
+    } catch {
+      return sendJson(res, 200, { found: false, barcode: code, query: code });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   throw new HttpError('مسیر پیدا نشد', 404);
@@ -459,8 +706,8 @@ async function handleApi(req, res, url) {
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
-  const filePath = path.join(PUBLIC_DIR, rel);
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  const filePath = path.resolve(PUBLIC_DIR, `.${rel}`);
+  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
