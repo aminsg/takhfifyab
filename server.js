@@ -304,6 +304,23 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, publicState());
   }
 
+  if (route === 'POST /api/addresses/rename') {
+    const body = await readBody(req);
+    const id = String(body.id || '');
+    const label = String(body.label || '').trim().slice(0, 80);
+    if (!label) throw new HttpError('نام آدرس را وارد کنید', 400);
+    const s = getState();
+    const idx = s.addresses.findIndex((a) => a.id === id);
+    if (idx < 0) throw new HttpError('آدرس پیدا نشد', 404);
+    const updated = { ...s.addresses[idx], label };
+    const list = [...s.addresses];
+    list[idx] = updated;
+    const address = s.address.id === id ? updated : s.address;
+    updateState({ address, addresses: list });
+    cache.clear();
+    return sendJson(res, 200, publicState());
+  }
+
   if (route === 'POST /api/okala/request-otp') {
     const body = await readBody(req);
     const result = await okala.requestOtp(body.mobile, { deviceId: getDeviceId('okala') });
@@ -395,12 +412,17 @@ async function handleApi(req, res, url) {
     const sort = url.searchParams.get('sort') || 'discount';
     const siteKeys = selectedSites(url.searchParams.get('sites'));
     const page = pageParam(url);
+    const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `deals:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const key = `deals:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'deals', '', locs, page);
-    const data = buildResponse({ title: 'پیشنهادهای ویژه امروز', mode: 'deals', offers, sort, errors, notes, locs, page, hasMore });
+    const useSearch = q.length >= 2;
+    const { offers, errors, notes, hasMore } = useSearch
+      ? await collectFromSites(siteKeys, 'search', q, locs, page)
+      : await collectFromSites(siteKeys, 'deals', '', locs, page);
+    const title = useSearch ? `پیشنهادهای ویژه — «${q}»` : 'پیشنهادهای ویژه امروز';
+    const data = buildResponse({ title, mode: 'deals', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);
     return sendJson(res, 200, data);
   }
@@ -453,13 +475,16 @@ async function handleApi(req, res, url) {
     const sort = url.searchParams.get('sort') || 'discount';
     const siteKeys = selectedSites(url.searchParams.get('sites'));
     const page = pageParam(url);
+    const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `category:${cat.id}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const key = `category:${cat.id}:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
     const extra = cat.business ? { business: cat.business } : {};
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', cat.query, locs, page, extra);
-    const data = buildResponse({ title: `دسته‌بندی ${cat.title}`, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
+    const searchTerm = q.length >= 2 ? q : cat.query;
+    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', searchTerm, locs, page, extra);
+    const title = q.length >= 2 ? `دسته‌بندی ${cat.title} — «${q}»` : `دسته‌بندی ${cat.title}`;
+    const data = buildResponse({ title, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);
     return sendJson(res, 200, data);
   }
@@ -471,7 +496,7 @@ async function handleApi(req, res, url) {
       const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.4',
+          'User-Agent': 'takhfif-yab/2.5',
         },
         signal: controller.signal,
       });
@@ -581,7 +606,7 @@ async function handleApi(req, res, url) {
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
       const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
-        headers: { 'User-Agent': 'takhfif-yab/2.4 (amin.aghazadeh0098@gmail.com)' },
+        headers: { 'User-Agent': 'takhfif-yab/2.5 (amin.aghazadeh0098@gmail.com)' },
         signal: controller.signal,
       });
       if (!offRes.ok) {

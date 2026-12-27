@@ -82,6 +82,7 @@
           </button>
           <button id="searchBtn" class="btn primary search-submit" type="button">جستجو</button>
         </div>
+        <div id="clipboardChip" class="clipboard-chip" hidden></div>
         <div id="historyRow" class="history-row hidden" aria-label="جستجوهای اخیر"></div>
       </section>
 
@@ -93,6 +94,10 @@
         <div class="toolbar-primary">
           <div class="sort-rail" id="sortChips" role="tablist" aria-label="مرتب‌سازی"></div>
           <div class="toolbar-controls">
+            <button id="freeDeliveryChip" class="control-btn" type="button" aria-pressed="false">
+              <span class="icon-slot" data-icon="truck"></span>
+              <span>ارسال رایگان</span>
+            </button>
             <button id="filterOpenBtn" class="control-btn" type="button">
               <span class="icon-slot" data-icon="filter"></span>
               <span>فیلترها</span>
@@ -209,6 +214,13 @@
 
           <label class="switch-row">
             <span>
+              <strong>فقط ارسال رایگان</strong>
+              <small>نمایش کالاهایی که هزینه ارسال صفر دارند</small>
+            </span>
+            <input id="freeDeliveryOnly" type="checkbox" />
+          </label>
+          <label class="switch-row">
+            <span>
               <strong>فقط تخفیف‌های واقعی</strong>
               <small>حذف تخفیف‌های صوری که از میانه قیمت بازار گران‌ترند</small>
             </span>
@@ -304,13 +316,35 @@
             </button>
           </div>
 
+          <section class="data-tools-card" aria-label="پشتیبان‌گیری و مدیریت حافظه">
+            <div class="data-tools-head">
+              <span class="icon-slot" data-icon="shield"></span>
+              <strong>پشتیبان‌گیری و حافظه محلی</strong>
+            </div>
+            <div class="data-tools-actions">
+              <button id="exportBackupBtn" class="btn ghost" type="button">
+                <span class="icon-slot" data-icon="download"></span>
+                <span>خروجی JSON</span>
+              </button>
+              <label class="btn ghost import-btn">
+                <span class="icon-slot" data-icon="upload"></span>
+                <span>بازیابی JSON</span>
+                <input id="importBackupInput" type="file" accept="application/json,.json" hidden />
+              </label>
+              <button id="clearCacheHistoryBtn" class="btn ghost danger-text" type="button">
+                <span class="icon-slot" data-icon="trash"></span>
+                <span>پاک‌سازی کش و تاریخچه</span>
+              </button>
+            </div>
+          </section>
+
           <section class="about-card" aria-label="درباره برنامه و سازنده">
             <div class="about-head">
               <img src="./icon.svg" alt="" class="about-logo" width="40" height="40" />
               <div>
                 <div class="about-title-row">
                   <strong>تخفیف‌یاب</strong>
-                  <span class="about-version" id="aboutVersion">نسخه ۲.۴</span>
+                  <span class="about-version" id="aboutVersion">نسخه ۲.۵</span>
                 </div>
                 <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
               </div>
@@ -333,9 +367,9 @@
                 <span>توضیحات نسخه فعلی</span>
               </div>
               <p>
-                نسخه ۲.۴ با رفع کامل خطای Content-Type در ورود اکالا و مدیریت ریدایرکت ۳۰۷ و کوکی در ورود دیجی‌کالا جت
-                و هایپرمارکت، اسکن بارکد با دوربین، نمایش فوری آخرین نتایج ذخیره‌شده، تست اتصال فروشگاه‌ها،
-                بررسی خودکار نسخه جدید، سازگاری بهتر با WebView‌های قدیمی و تشخیص خودکار محله از روی GPS.
+                نسخه ۲.۵ با بهینه‌سازی سبد خرید ترکیبی (۲ فروشگاه)، کپی و اشتراک‌گذاری لیست خرید، فیلتر سریع ارسال رایگان،
+                قیمت هدف و هشدار کاهش قیمت، پشتیبان‌گیری و بازیابی JSON، پاک‌سازی کش بدون خروج از حساب، ویرایش نام و تایید حذف آدرس،
+                جستجوی خودکار با تغییر تب، اسکن بارکد آفلاین داخلی، پیشنهاد جستجو از کلیپ‌بورد و کپی گزارش خطای فروشگاه‌ها.
               </p>
             </div>
             <div class="about-update-row">
@@ -505,6 +539,12 @@
           <div id="cartList" class="list-modal"></div>
           <div id="cartSummary" class="cart-summary"></div>
         </div>
+        <div class="sheet-footer">
+          <button id="shareCartTextBtn" class="btn ghost" type="button">
+            <span class="icon-slot" data-icon="copy"></span>
+            <span>کپی / اشتراک‌گذاری لیست</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -524,10 +564,16 @@
         </div>
         <div class="sheet-footer">
           <span id="diagnosticsMeta" class="hint"></span>
-          <button id="runDiagnosticsBtn" class="btn primary" type="button">
-            <span class="icon-slot" data-icon="refresh"></span>
-            <span>اجرای مجدد تست</span>
-          </button>
+          <div class="diag-footer-actions">
+            <button id="copyDiagnosticsBtn" class="btn ghost" type="button">
+              <span class="icon-slot" data-icon="copy"></span>
+              <span>کپی گزارش</span>
+            </button>
+            <button id="runDiagnosticsBtn" class="btn primary" type="button">
+              <span class="icon-slot" data-icon="refresh"></span>
+              <span>اجرای مجدد تست</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

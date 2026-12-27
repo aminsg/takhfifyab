@@ -1,10 +1,11 @@
-const CACHE = 'takhfif-yab-v2.4.1';
+const CACHE = 'takhfif-yab-v2.5';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './icons.js',
+  './barcode-decoder.js',
   './native-bridge.js',
   './icon.svg',
   './manifest.webmanifest',

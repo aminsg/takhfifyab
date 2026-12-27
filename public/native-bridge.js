@@ -268,6 +268,20 @@ export async function nativeApi(path, options = {}) {
     return toPublic(s);
   }
 
+  if (route === 'POST /api/addresses/rename') {
+    const id = String(body.id || '');
+    const label = String(body.label || '').trim().slice(0, 80);
+    if (!label) throw new Error('نام آدرس را وارد کنید');
+    const found = s.addresses.find((a) => a.id === id);
+    if (!found) throw new Error('آدرس پیدا نشد');
+    const updated = { ...found, label };
+    s.addresses = s.addresses.map((a) => (a.id === id ? updated : a));
+    if (s.address.id === id) s.address = updated;
+    saveLocalState(s);
+    localCache.clear();
+    return toPublic(s);
+  }
+
   const otpMatch = route.match(/^POST \/api\/(okala|jet|snapp|basalam)\/(request-otp|verify|logout)$/);
   if (otpMatch) {
     const [, site, action] = otpMatch;
@@ -299,7 +313,7 @@ export async function nativeApi(path, options = {}) {
       const ghRes = await globalThis.__takhfifFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.4',
+          'User-Agent': 'takhfif-yab/2.5',
         },
       });
       if (ghRes.status === 404) {
@@ -399,7 +413,7 @@ export async function nativeApi(path, options = {}) {
     try {
       const offRes = await globalThis.__takhfifFetch(
         `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`,
-        { headers: { 'User-Agent': 'takhfif-yab/2.4 (amin.aghazadeh0098@gmail.com)' } },
+        { headers: { 'User-Agent': 'takhfif-yab/2.5 (amin.aghazadeh0098@gmail.com)' } },
       );
       if (!offRes.ok) return { found: false, barcode: code, query: code };
       const data = await offRes.json();
@@ -440,13 +454,16 @@ export async function nativeApi(path, options = {}) {
   let query = '';
   let title = 'پیشنهادهای ویژه امروز';
   let extra = {};
+  let adapterMode = 'deals';
 
   if (route === 'GET /api/amazing') {
     mode = 'amazing';
+    adapterMode = 'amazing';
     query = String(url.searchParams.get('q') || '').trim();
     title = query.length >= 2 ? `شگفت‌انگیزها — نتیجه جستجو برای «${query}»` : 'شگفت‌انگیزها';
   } else if (route === 'GET /api/search') {
     mode = 'search';
+    adapterMode = 'search';
     query = String(url.searchParams.get('q') || '').trim();
     if (query.length < 2) throw new Error('نام کالا را وارد کنید (حداقل ۲ حرف)');
     title = `نتیجه جستجو برای «${query}»`;
@@ -454,9 +471,18 @@ export async function nativeApi(path, options = {}) {
     const cat = CATEGORIES.find((c) => c.id === url.searchParams.get('id'));
     if (!cat) throw new Error('دسته‌بندی پیدا نشد');
     mode = 'category';
-    query = cat.query;
-    title = `دسته‌بندی ${cat.title}`;
+    adapterMode = 'search';
+    const qParam = String(url.searchParams.get('q') || '').trim();
+    query = qParam.length >= 2 ? qParam : cat.query;
+    title = qParam.length >= 2 ? `دسته‌بندی ${cat.title} — «${qParam}»` : `دسته‌بندی ${cat.title}`;
     if (cat.business) extra = { business: cat.business };
+  } else {
+    const qParam = String(url.searchParams.get('q') || '').trim();
+    if (qParam.length >= 2) {
+      adapterMode = 'search';
+      query = qParam;
+      title = `پیشنهادهای ویژه — «${qParam}»`;
+    }
   }
 
   const tasks = [];
@@ -475,8 +501,8 @@ export async function nativeApi(path, options = {}) {
           }
         },
       };
-      if (mode === 'deals') return mod.deals(loc, s[key] || undefined, callOpts);
-      if (mode === 'amazing') return mod.amazing(loc, s[key] || undefined, callOpts);
+      if (adapterMode === 'deals') return mod.deals(loc, s[key] || undefined, callOpts);
+      if (adapterMode === 'amazing') return mod.amazing(loc, s[key] || undefined, callOpts);
       return mod.search(query, loc, s[key] || undefined, callOpts);
     }),
   );

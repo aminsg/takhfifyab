@@ -1,5 +1,6 @@
 import { icon, sparklineSvg } from './icons.js';
 import { isNativeAndroid, nativeApi } from './native-bridge.js';
+import { decodeBarcodeFromImageData } from './barcode-decoder.js';
 
 const SITE_NAMES = {
   jet: 'دیجی‌کالا جت',
@@ -64,7 +65,7 @@ const PRICE_HISTORY_KEY = 'takhfif:priceHistory';
 const VIEW_KEY = 'takhfif:viewMode';
 const FEED_CACHE_KEY = 'takhfif:feedCache';
 const FEED_CACHE_MAX = 6;
-const APP_VERSION_FALLBACK = '2.4';
+const APP_VERSION_FALLBACK = '2.5';
 
 const state = {
   app: null,
@@ -84,7 +85,7 @@ const state = {
   updatedAt: null,
   shownCount: 0,
   seenKeys: new Set(),
-  filters: { minDiscount: 0, minPrice: null, maxPrice: null, maxDistance: null, realOnly: false },
+  filters: { minDiscount: 0, minPrice: null, maxPrice: null, maxDistance: null, realOnly: false, freeDeliveryOnly: false },
   filtersActive: false,
   visibleCount: 0,
   prefetch: null,
@@ -187,6 +188,35 @@ function recordPriceSnapshots(groups) {
     }
     saveJson(PRICE_HISTORY_KEY, state.priceHistory);
   }
+  checkPriceAlerts(groups);
+}
+
+const alertedTargetsSession = new Set();
+
+function checkPriceAlerts(groups) {
+  if (!state.favorites.length || !Array.isArray(groups) || !groups.length) return;
+  const byKey = new Map();
+  for (const g of groups) {
+    const k = g.canonicalKey || groupKey(g);
+    const p = Number(g.best?.final || 0);
+    if (k && p > 0) byKey.set(k, { price: p, title: g.title, site: g.best?.site });
+  }
+  let favChanged = false;
+  for (const fav of state.favorites) {
+    const hit = byKey.get(fav.id);
+    if (!hit) continue;
+    if (hit.price !== fav.price) {
+      fav.price = hit.price;
+      if (hit.site) fav.site = hit.site;
+      favChanged = true;
+    }
+    const target = Number(fav.targetPrice || 0);
+    if (target > 0 && hit.price <= target && !alertedTargetsSession.has(fav.id)) {
+      alertedTargetsSession.add(fav.id);
+      showToast(`هشدار قیمت: «${fav.title.slice(0, 28)}» به ${fmt(hit.price)} تومان رسید!`);
+    }
+  }
+  if (favChanged) saveJson(FAV_KEY, state.favorites);
 }
 
 function getPreviousDrop(canonicalKey, currentPrice) {
@@ -419,6 +449,8 @@ function renderFavorites() {
     const siteName = SITE_NAMES[item.site] || item.site;
     const linkHref = safeUrl(item.url);
 
+    const target = Number(item.targetPrice || 0);
+    const hitTarget = target > 0 && Number(item.price || 0) <= target;
     row.innerHTML = `
       ${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}
       <div class="list-info">
@@ -429,8 +461,30 @@ function renderFavorites() {
           <span>· ${escapeHtml(siteName)}</span>
           ${spark}
         </span>
+        <div class="fav-alert-row">
+          <span class="icon-slot">${icon('bell', 13)}</span>
+          <input type="text" inputmode="numeric" class="fav-alert-input" placeholder="قیمت هدف (تومان)" value="${target > 0 ? target.toLocaleString('en-US') : ''}" />
+          ${
+            target > 0
+              ? hitTarget
+                ? `<span class="fav-alert-badge">به هدف رسید!</span>`
+                : `<span class="fav-alert-badge waiting">هدف: ${fmt(target)}</span>`
+              : ''
+          }
+        </div>
       </div>
     `;
+    const alertInput = row.querySelector('.fav-alert-input');
+    if (alertInput) {
+      alertInput.addEventListener('change', () => {
+        const nextTarget = parsePrice(alertInput.value);
+        item.targetPrice = nextTarget || null;
+        alertedTargetsSession.delete(item.id);
+        saveJson(FAV_KEY, state.favorites);
+        renderFavorites();
+        if (nextTarget) showToast(`هشدار قیمت روی ${fmt(nextTarget)} تومان تنظیم شد`);
+      });
+    }
     const actions = document.createElement('div');
     actions.className = 'list-actions';
     const addBtn = document.createElement('button');
@@ -503,6 +557,76 @@ function renderBasketComparison() {
     box.classList.add('hidden');
     return;
   }
+  const siteList = [...perSite.keys()];
+  let splitHtml = '';
+  if (pending.length >= 2 && siteList.length >= 2) {
+    // Compare best single full-coverage store vs best 2-store split (delivery fee counted once per store)
+    const fullSingle = rows.filter((r) => r.items === pending.length);
+    const bestSingleGrand = fullSingle.length
+      ? Math.min(...fullSingle.map((r) => r.total + (r.deliveryFee || 0)))
+      : Infinity;
+
+    const itemOffers = pending.map((item) => {
+      const qty = item.qty || 1;
+      const candidates = Array.isArray(item.offers) && item.offers.length
+        ? item.offers
+        : [{ site: item.site, final: item.price, deliveryFee: item.deliveryFee ?? null }];
+      const map = new Map();
+      for (const o of candidates) {
+        const prev = map.get(o.site);
+        if (!prev || o.final < prev.final) map.set(o.site, { final: o.final * qty, deliveryFee: o.deliveryFee ?? null });
+      }
+      return map;
+    });
+
+    let bestSplit = null;
+    for (let i = 0; i < siteList.length; i++) {
+      for (let j = i + 1; j < siteList.length; j++) {
+        const sA = siteList[i];
+        const sB = siteList[j];
+        let total = 0;
+        let countA = 0;
+        let countB = 0;
+        let covered = 0;
+        for (const m of itemOffers) {
+          const oA = m.get(sA);
+          const oB = m.get(sB);
+          if (!oA && !oB) continue;
+          covered++;
+          if (oA && (!oB || oA.final <= oB.final)) {
+            total += oA.final;
+            countA++;
+          } else {
+            total += oB.final;
+            countB++;
+          }
+        }
+        if (covered !== pending.length || !countA || !countB) continue;
+        const feeA = perSite.get(sA)?.deliveryFee || 0;
+        const feeB = perSite.get(sB)?.deliveryFee || 0;
+        const grand = total + feeA + feeB;
+        if (!bestSplit || grand < bestSplit.grand) {
+          bestSplit = { sA, sB, countA, countB, feeA, feeB, grand };
+        }
+      }
+    }
+
+    if (bestSplit && (bestSingleGrand === Infinity || bestSplit.grand < bestSingleGrand)) {
+      const diff = bestSingleGrand !== Infinity ? bestSingleGrand - bestSplit.grand : 0;
+      splitHtml = `
+        <div class="split-basket-box">
+          <div class="split-basket-title">${icon('split', 15)}<span>پیشنهاد خرید ترکیبی (۲ فروشگاه)</span></div>
+          <div class="split-basket-detail">
+            <b>${escapeHtml(SITE_NAMES[bestSplit.sA] || bestSplit.sA)}</b> (${faNum(bestSplit.countA)} کالا)
+            + <b>${escapeHtml(SITE_NAMES[bestSplit.sB] || bestSplit.sB)}</b> (${faNum(bestSplit.countB)} کالا)
+            = <strong>${fmt(bestSplit.grand)} تومان</strong>
+            ${diff > 0 ? `<br><span class="cart-saving-badge">${fmt(diff)} تومان ارزان‌تر از خرید از یک فروشگاه!</span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+  }
+
   box.classList.remove('hidden');
   box.innerHTML = `
     <div class="basket-compare-title">${icon('scale', 16)}<span>مقایسه سبد بر اساس فروشگاه</span></div>
@@ -518,6 +642,7 @@ function renderBasketComparison() {
         `;
       })
       .join('')}
+    ${splitHtml}
   `;
 }
 
@@ -609,8 +734,58 @@ function renderCart() {
   }
   const pending = state.cart.filter((c) => !c.checked);
   const total = pending.reduce((sum, c) => sum + c.price * (c.qty || 1), 0);
+  const saving = pending.reduce((sum, c) => {
+    const oldP = Number(c.old || 0);
+    return sum + (oldP > c.price ? (oldP - c.price) * (c.qty || 1) : 0);
+  }, 0);
   const count = pending.reduce((n, c) => n + (c.qty || 1), 0);
-  $('cartSummary').innerHTML = `<span>${faNum(count)} کالا در انتظار خرید</span><span>جمع بهترین قیمت‌ها: ${fmt(total)} تومان</span>`;
+  $('cartSummary').innerHTML = `
+    <span>${faNum(count)} کالا در انتظار خرید</span>
+    <span>جمع بهترین قیمت‌ها: ${fmt(total)} تومان${saving > 0 ? ` <span class="cart-saving-badge">(صرفه‌جویی ${fmt(saving)} تومان)</span>` : ''}</span>
+  `;
+}
+
+async function shareCartAsText() {
+  if (!state.cart.length) {
+    showToast('لیست خرید خالی است');
+    return;
+  }
+  const lines = ['لیست خرید تخفیف‌یاب:'];
+  let total = 0;
+  let saving = 0;
+  for (const c of state.cart) {
+    if (c.checked) continue;
+    const qty = c.qty || 1;
+    const lineTotal = c.price * qty;
+    total += lineTotal;
+    if (c.old > c.price) saving += (c.old - c.price) * qty;
+    lines.push(`• ${c.title} (${faNum(qty)}×) — ${fmt(lineTotal)} تومان [${SITE_NAMES[c.site] || c.site}]`);
+  }
+  if (lines.length === 1) {
+    showToast('همه کالاها خریداری شده‌اند');
+    return;
+  }
+  lines.push(`جمع کل: ${fmt(total)} تومان`);
+  if (saving > 0) lines.push(`مجموع صرفه‌جویی: ${fmt(saving)} تومان`);
+  const text = lines.join('\n');
+  try {
+    if (isNativeAndroid() && typeof window.TakhfifNative?.shareText === 'function') {
+      window.TakhfifNative.shareText(text, 'لیست خرید تخفیف‌یاب');
+      return;
+    }
+    if (navigator.share) {
+      await navigator.share({ title: 'لیست خرید تخفیف‌یاب', text });
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast('لیست خرید کپی شد');
+      return;
+    }
+  } catch {
+    // Fall through to toast fallback
+  }
+  showToast('کپی لیست خرید در این مرورگر در دسترس نیست');
 }
 
 /* ---------- Search History ---------- */
@@ -693,6 +868,9 @@ function renderAddress() {
   renderAddressList();
 }
 
+let editingAddressId = null;
+let confirmDeleteAddressId = null;
+
 function renderAddressList() {
   const box = $('addressList');
   if (!box) return;
@@ -702,6 +880,72 @@ function renderAddressList() {
   for (const addr of all) {
     const row = document.createElement('div');
     row.className = `address-item${addr.id === activeId ? ' active' : ''}`;
+
+    if (editingAddressId === addr.id) {
+      const wrap = document.createElement('div');
+      wrap.className = 'address-edit-row';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = addr.label || '';
+      input.placeholder = 'مثلاً خانه یا محل کار';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn primary btn-sm';
+      saveBtn.textContent = 'ذخیره';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn ghost btn-sm';
+      cancelBtn.textContent = 'لغو';
+      const doRename = () => renameAddress(addr.id, input.value);
+      saveBtn.addEventListener('click', doRename);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') doRename();
+        if (e.key === 'Escape') {
+          editingAddressId = null;
+          renderAddressList();
+        }
+      });
+      cancelBtn.addEventListener('click', () => {
+        editingAddressId = null;
+        renderAddressList();
+      });
+      wrap.append(input, saveBtn, cancelBtn);
+      row.appendChild(wrap);
+      box.appendChild(row);
+      setTimeout(() => input.focus(), 20);
+      continue;
+    }
+
+    if (confirmDeleteAddressId === addr.id) {
+      const wrap = document.createElement('div');
+      wrap.className = 'address-confirm-row';
+      const msg = document.createElement('span');
+      msg.textContent = `حذف «${addr.label}»؟`;
+      const btns = document.createElement('div');
+      btns.className = 'address-confirm-actions';
+      const yes = document.createElement('button');
+      yes.type = 'button';
+      yes.className = 'btn primary btn-sm';
+      yes.textContent = 'بله، حذف شود';
+      yes.addEventListener('click', () => {
+        confirmDeleteAddressId = null;
+        removeAddress(addr.id);
+      });
+      const no = document.createElement('button');
+      no.type = 'button';
+      no.className = 'btn ghost btn-sm';
+      no.textContent = 'انصراف';
+      no.addEventListener('click', () => {
+        confirmDeleteAddressId = null;
+        renderAddressList();
+      });
+      btns.append(yes, no);
+      wrap.append(msg, btns);
+      row.appendChild(wrap);
+      box.appendChild(row);
+      continue;
+    }
+
     const pick = document.createElement('button');
     pick.type = 'button';
     pick.className = 'address-pick';
@@ -716,19 +960,57 @@ function renderAddressList() {
     }`;
     pick.addEventListener('click', () => selectAddress(addr.id));
     row.appendChild(pick);
+
+    const actions = document.createElement('div');
+    actions.className = 'address-actions';
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'icon-btn';
+    editBtn.innerHTML = icon('edit', 15);
+    editBtn.setAttribute('aria-label', 'ویرایش نام آدرس');
+    editBtn.title = 'ویرایش نام';
+    editBtn.addEventListener('click', () => {
+      confirmDeleteAddressId = null;
+      editingAddressId = addr.id;
+      renderAddressList();
+    });
+    actions.appendChild(editBtn);
+
     if (all.length > 1) {
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'icon-btn';
       del.innerHTML = icon('trash', 16);
       del.setAttribute('aria-label', 'حذف آدرس');
-      del.addEventListener('click', () => removeAddress(addr.id));
-      row.appendChild(del);
+      del.title = 'حذف';
+      del.addEventListener('click', () => {
+        editingAddressId = null;
+        confirmDeleteAddressId = addr.id;
+        renderAddressList();
+      });
+      actions.appendChild(del);
     }
+    row.appendChild(actions);
     box.appendChild(row);
   }
   $('searchAllWrap')?.classList.toggle('hidden', all.length < 2);
   if ($('searchAll')) $('searchAll').checked = state.app?.searchAll !== false;
+}
+
+async function renameAddress(id, rawLabel) {
+  const label = String(rawLabel || '').trim();
+  if (!label) {
+    showToast('نام آدرس نمی‌تواند خالی باشد');
+    return;
+  }
+  try {
+    state.app = await api('/api/addresses/rename', { method: 'POST', body: JSON.stringify({ id, label }) });
+    editingAddressId = null;
+    renderAddress();
+    showToast('نام آدرس ویرایش شد');
+  } catch (err) {
+    showToast(err.message || 'ویرایش نام آدرس ناموفق بود');
+  }
 }
 
 function afterAddressesChanged() {
@@ -1258,17 +1540,17 @@ function feedUrl(page, fresh = false) {
   const sort = encodeURIComponent(state.sort);
   const sites = sitesParam();
   const freshPart = fresh ? '&fresh=1' : '';
+  const qPart = state.query && state.query.length >= 2 ? `&q=${encodeURIComponent(state.query)}` : '';
   if (state.mode === 'category' && state.category) {
-    return `/api/category?id=${encodeURIComponent(state.category.id)}&sort=${sort}&sites=${sites}&page=${page}${freshPart}`;
+    return `/api/category?id=${encodeURIComponent(state.category.id)}&sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
   }
   if (state.mode === 'amazing') {
-    const qPart = state.query ? `&q=${encodeURIComponent(state.query)}` : '';
     return `/api/amazing?sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
   }
   if (state.mode === 'search') {
     return `/api/search?q=${encodeURIComponent(state.query || '')}&sort=${sort}&sites=${sites}&page=${page}${freshPart}`;
   }
-  return `/api/deals?sort=${sort}&sites=${sites}&page=${page}${freshPart}`;
+  return `/api/deals?sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
 }
 
 function showSkeletons(n = 6) {
@@ -1460,10 +1742,20 @@ async function runDiagnostics() {
           </div>`;
       })
       .join('');
+    const reportLines = [
+      `گزارش تست اتصال تخفیف‌یاب (نسخه ${currentAppVersion()})`,
+      `آدرس: ${res?.address || 'نامشخص'}`,
+      ...rows.map((r) => {
+        const stateLbl = r.ok ? 'OK' : `FAIL${r.status ? ` HTTP ${r.status}` : ''}`;
+        return `- ${r.siteName || r.site}: [${stateLbl}] ${Math.round(r.latencyMs || 0)}ms — ${r.detail || ''}`;
+      }),
+    ];
+    lastDiagnosticsReport = reportLines.join('\n');
     if (meta) {
       meta.textContent = `${faNum(okCount)} از ${faNum(rows.length)} فروشگاه متصل · ${escapeHtml(res?.address || '')}`;
     }
   } catch (err) {
+    lastDiagnosticsReport = `گزارش تست اتصال تخفیف‌یاب (نسخه ${currentAppVersion()})\nخطا: ${err?.message || 'اتصال برقرار نشد'}`;
     list.innerHTML = `<div class="empty"><b>خطا در اجرای تست</b>${escapeHtml(err?.message || 'اتصال برقرار نشد')}</div>`;
     if (meta) meta.textContent = '';
   } finally {
@@ -1531,6 +1823,188 @@ async function submitBarcode(rawCode) {
   }
 }
 
+let lastDiagnosticsReport = '';
+
+function exportBackupJson() {
+  const payload = {
+    app: 'takhfif-yab',
+    version: currentAppVersion(),
+    exportedAt: new Date().toISOString(),
+    favorites: state.favorites,
+    cart: state.cart,
+    searchHistory: state.searchHistory,
+    priceHistory: state.priceHistory,
+    theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+    viewMode: state.viewMode,
+    addresses: Array.isArray(state.app?.addresses) ? state.app.addresses : [],
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `takhfif-yab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('فایل پشتیبان JSON ذخیره شد');
+}
+
+async function importBackupJson(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object' || data.app !== 'takhfif-yab') {
+      throw new Error('فایل انتخاب‌شده معتبر نیست');
+    }
+    if (Array.isArray(data.favorites)) {
+      state.favorites = data.favorites
+        .filter((f) => f && typeof f === 'object' && f.id && f.title)
+        .slice(0, 200);
+      saveJson(FAV_KEY, state.favorites);
+    }
+    if (Array.isArray(data.cart)) {
+      state.cart = data.cart
+        .filter((c) => c && typeof c === 'object' && c.id && c.title)
+        .slice(0, 200);
+      saveJson(CART_KEY, state.cart);
+    }
+    if (Array.isArray(data.searchHistory)) {
+      state.searchHistory = data.searchHistory.filter((t) => typeof t === 'string' && t.trim().length >= 2).slice(0, 8);
+      saveJson(HISTORY_KEY, state.searchHistory);
+      renderSearchHistory();
+    }
+    if (data.priceHistory && typeof data.priceHistory === 'object' && !Array.isArray(data.priceHistory)) {
+      const cleaned = {};
+      for (const [k, v] of Object.entries(data.priceHistory).slice(0, 250)) {
+        if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && Array.isArray(v)) {
+          cleaned[k] = v.filter((p) => p && Number(p.price) > 0).slice(-10);
+        }
+      }
+      state.priceHistory = cleaned;
+      saveJson(PRICE_HISTORY_KEY, state.priceHistory);
+    }
+    if (Array.isArray(data.addresses)) {
+      for (const a of data.addresses.slice(0, 12)) {
+        const lat = Number(a?.lat);
+        const lon = Number(a?.lon);
+        const label = String(a?.label || '').trim().slice(0, 80);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && label) {
+          await api('/api/address', { method: 'POST', body: JSON.stringify({ lat, lon, label }) }).catch(() => {});
+        }
+      }
+      state.app = await api('/api/state').catch(() => state.app);
+      renderAddress();
+    }
+    if (data.theme === 'dark' || data.theme === 'light') {
+      saveJson(THEME_KEY, data.theme);
+      applyTheme(data.theme === 'dark');
+    }
+    if (data.viewMode === 'list' || data.viewMode === 'grid') {
+      applyViewMode(data.viewMode);
+    }
+    updateCounts();
+    syncFavButtons();
+    showToast('پشتیبان با موفقیت بازیابی شد');
+  } catch (err) {
+    showToast(err?.message || 'خطا در بازیابی فایل پشتیبان');
+  }
+}
+
+function clearCacheAndHistory() {
+  try {
+    localStorage.removeItem(FEED_CACHE_KEY);
+    localStorage.removeItem(HISTORY_KEY);
+    localStorage.removeItem(PRICE_HISTORY_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  state.searchHistory = [];
+  state.priceHistory = {};
+  renderSearchHistory();
+  setCacheChip('');
+  showToast('کش نتایج و تاریخچه پاک شد (حساب‌های شما فعال ماندند)');
+}
+
+let clipboardDismissedText = '';
+
+async function checkClipboardForSearch() {
+  const chip = $('clipboardChip');
+  if (!chip || !navigator.clipboard?.readText) return;
+  if ($('searchInput')?.value.trim()) {
+    chip.hidden = true;
+    return;
+  }
+  try {
+    const raw = (await navigator.clipboard.readText() || '').trim().replace(/\s+/g, ' ');
+    if (!raw || raw.length < 2 || raw.length > 48 || raw === clipboardDismissedText) {
+      chip.hidden = true;
+      return;
+    }
+    const isBarcode = /^[\d۰-۹٠-٩]{8,14}$/.test(raw);
+    chip.hidden = false;
+    chip.innerHTML = `
+      <button type="button" class="clipboard-chip-btn">
+        ${icon(isBarcode ? 'barcode' : 'clipboard', 15)}
+        <span>جستجوی کپی‌شده: «${escapeHtml(raw)}»</span>
+      </button>
+      <button type="button" class="notice-close" aria-label="بستن">${icon('close', 14)}</button>
+    `;
+    chip.querySelector('.clipboard-chip-btn')?.addEventListener('click', () => {
+      chip.hidden = true;
+      if (isBarcode) {
+        submitBarcode(raw);
+      } else {
+        $('searchInput').value = raw;
+        $('clearSearchBtn').classList.remove('hidden');
+        doSearch(raw);
+      }
+    });
+    chip.querySelector('.notice-close')?.addEventListener('click', () => {
+      clipboardDismissedText = raw;
+      chip.hidden = true;
+    });
+  } catch {
+    // Silently ignore denied/unsupported clipboard reads
+  }
+}
+
+async function copyDiagnosticsReport() {
+  if (!lastDiagnosticsReport) {
+    showToast('ابتدا تست اتصال را اجرا کنید');
+    return;
+  }
+  try {
+    if (isNativeAndroid() && typeof window.TakhfifNative?.shareText === 'function') {
+      window.TakhfifNative.shareText(lastDiagnosticsReport, 'گزارش اتصال تخفیف‌یاب');
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(lastDiagnosticsReport);
+      showToast('گزارش اتصال کپی شد');
+      return;
+    }
+  } catch {
+    // ignore
+  }
+  showToast('کپی گزارش ناموفق بود');
+}
+
+function decodeVideoFrameWithFallback(video, canvas) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const scale = Math.min(1, 640 / vw);
+  const w = Math.round(vw * scale);
+  const h = Math.round(vh * scale);
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(video, 0, 0, w, h);
+  return decodeBarcodeFromImageData(ctx.getImageData(0, 0, w, h));
+}
+
 async function openBarcodeScanner() {
   openModal('barcodeModal');
   setBarcodeStatus('');
@@ -1539,15 +2013,13 @@ async function openBarcodeScanner() {
   const fallback = $('barcodeFallbackNotice');
   const fallbackText = $('barcodeFallbackText');
   const video = $('barcodeVideo');
-  const canDetect = typeof window.BarcodeDetector === 'function';
+  const hasNativeDetector = typeof window.BarcodeDetector === 'function';
   const canCamera = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
 
-  if (!canCamera || !canDetect) {
+  if (!canCamera) {
     if (fallback) fallback.classList.remove('hidden');
     if (fallbackText) {
-      fallbackText.textContent = !canCamera
-        ? 'دسترسی به دوربین در این مرورگر فعال نیست. بارکد را به‌صورت دستی وارد کنید.'
-        : 'اسکن زنده در این WebView پشتیبانی نمی‌شود. می‌توانید بارکد را دستی وارد کنید یا از بخش گرفتن عکس استفاده کنید.';
+      fallbackText.textContent = 'دسترسی به دوربین در این مرورگر فعال نیست. عکس بارکد بگیرید یا عدد را دستی وارد کنید.';
     }
     return;
   }
@@ -1558,7 +2030,6 @@ async function openBarcodeScanner() {
       video: { facingMode: { ideal: 'environment' } },
       audio: false,
     });
-    // Guard against modal closed while permission prompt was open
     if (!openModalsStack.includes('barcodeModal')) {
       stream.getTracks().forEach((t) => t.stop());
       return;
@@ -1566,50 +2037,76 @@ async function openBarcodeScanner() {
     barcodeStream = stream;
     video.srcObject = stream;
     await video.play();
-    const detector = new window.BarcodeDetector({
-      formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
-    });
-    setBarcodeStatus('بارکد کالا را درون کادر قرار دهید.');
+    const detector = hasNativeDetector
+      ? new window.BarcodeDetector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
+        })
+      : null;
+    const canvas = document.createElement('canvas');
+    setBarcodeStatus(
+      detector
+        ? 'بارکد کالا را درون کادر قرار دهید.'
+        : 'حالت اسکنر آفلاین داخلی فعال است — بارکد را صاف درون کادر نگه دارید.',
+    );
     const tick = async () => {
       if (!barcodeStream || barcodeBusy) return;
       try {
         if (video.readyState >= 2) {
-          const hits = await detector.detect(video);
-          if (hits && hits.length && hits[0].rawValue) {
-            await submitBarcode(hits[0].rawValue);
-            return;
+          if (detector) {
+            const hits = await detector.detect(video);
+            if (hits && hits.length && hits[0].rawValue) {
+              await submitBarcode(hits[0].rawValue);
+              return;
+            }
+          } else {
+            const code = decodeVideoFrameWithFallback(video, canvas);
+            if (code) {
+              await submitBarcode(code);
+              return;
+            }
           }
         }
       } catch {
         // Ignore single-frame detection errors
       }
-      barcodeTimer = setTimeout(tick, 220);
+      barcodeTimer = setTimeout(tick, detector ? 220 : 300);
     };
     tick();
   } catch {
     if (fallback) fallback.classList.remove('hidden');
     if (fallbackText) {
-      fallbackText.textContent = 'اجازه دسترسی به دوربین داده نشد. می‌توانید بارکد را دستی وارد کنید.';
+      fallbackText.textContent = 'اجازه دسترسی به دوربین داده نشد. عکس بگیرید یا بارکد را دستی وارد کنید.';
     }
   }
 }
 
 async function handleBarcodePhoto(file) {
   if (!file) return;
-  if (typeof window.BarcodeDetector !== 'function') {
-    setBarcodeStatus('تشخیص خودکار بارکد از تصویر در این دستگاه پشتیبانی نمی‌شود؛ لطفاً عدد بارکد را دستی وارد کنید.', true);
-    return;
-  }
   setBarcodeStatus('در حال بررسی تصویر بارکد…');
   try {
     const bitmap = await createImageBitmap(file);
-    const detector = new window.BarcodeDetector({
-      formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
-    });
-    const hits = await detector.detect(bitmap);
+    let foundCode = null;
+    if (typeof window.BarcodeDetector === 'function') {
+      const detector = new window.BarcodeDetector({
+        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'],
+      });
+      const hits = await detector.detect(bitmap);
+      if (hits && hits.length && hits[0].rawValue) foundCode = hits[0].rawValue;
+    }
+    if (!foundCode) {
+      const scale = Math.min(1, 960 / bitmap.width);
+      const w = Math.max(80, Math.round(bitmap.width * scale));
+      const h = Math.max(20, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      foundCode = decodeBarcodeFromImageData(ctx.getImageData(0, 0, w, h));
+    }
     if (typeof bitmap.close === 'function') bitmap.close();
-    if (hits && hits.length && hits[0].rawValue) {
-      await submitBarcode(hits[0].rawValue);
+    if (foundCode) {
+      await submitBarcode(foundCode);
     } else {
       setBarcodeStatus('بارکدی در تصویر پیدا نشد. تصویر واضح‌تری بگیرید یا عدد را دستی وارد کنید.', true);
     }
@@ -1680,13 +2177,18 @@ async function startLoad({ mode, category = null, query = '', fresh = false }) {
   }
 }
 
-function loadDeals() {
-  return startLoad({ mode: 'deals' });
+function currentSearchBoxQuery() {
+  const q = ($('searchInput')?.value || '').trim();
+  return q.length >= 2 ? q : '';
+}
+
+function loadDeals(term) {
+  const q = typeof term === 'string' ? term.trim() : currentSearchBoxQuery();
+  return startLoad({ mode: 'deals', query: q.length >= 2 ? q : '' });
 }
 
 function loadAmazing(term) {
-  const raw = typeof term === 'string' ? term : $('searchInput').value;
-  const q = raw.trim();
+  const q = typeof term === 'string' ? term.trim() : currentSearchBoxQuery();
   return startLoad({ mode: 'amazing', query: q.length >= 2 ? q : '' });
 }
 
@@ -1698,19 +2200,22 @@ function doSearch(term) {
   }
   addSearchHistory(q);
   if (state.mode === 'amazing') return loadAmazing(q);
+  if (state.mode === 'category' && state.category) return loadCategory(state.category, q);
+  if (state.mode === 'deals') return loadDeals(q);
   return startLoad({ mode: 'search', query: q });
 }
 
-function loadCategory(cat) {
-  return startLoad({ mode: 'category', category: cat });
+function loadCategory(cat, term) {
+  const q = typeof term === 'string' ? term.trim() : currentSearchBoxQuery();
+  return startLoad({ mode: 'category', category: cat, query: q.length >= 2 ? q : '' });
 }
 
 function reloadCurrent(fresh = false) {
   if (!state.app?.address || !state.selectedSites.size) return;
-  if (state.mode === 'category' && state.category) return startLoad({ mode: 'category', category: state.category, fresh });
+  if (state.mode === 'category' && state.category) return startLoad({ mode: 'category', category: state.category, query: state.query, fresh });
   if (state.mode === 'amazing') return startLoad({ mode: 'amazing', query: state.query, fresh });
   if (state.mode === 'search' && (state.query || '').length >= 2) return startLoad({ mode: 'search', query: state.query, fresh });
-  return startLoad({ mode: 'deals', fresh });
+  return startLoad({ mode: 'deals', query: state.query, fresh });
 }
 
 function appendGroups(groups) {
@@ -1764,6 +2269,7 @@ function renderCard(group) {
   card.dataset.price = String(best.final || 0);
   card.dataset.distance = best.distanceKm !== null && best.distanceKm !== undefined ? String(best.distanceKm) : '';
   card.dataset.real = group.realDiscount === false ? '0' : '1';
+  card.dataset.freeDelivery = best.deliveryFee === 0 ? '1' : '0';
   card.dataset.site = best.site;
 
   // Thumbnail
@@ -1977,6 +2483,7 @@ function countActiveFilters() {
   if (f.maxPrice !== null) n++;
   if (f.maxDistance !== null) n++;
   if (f.realOnly) n++;
+  if (f.freeDeliveryOnly) n++;
   return n;
 }
 
@@ -1989,6 +2496,11 @@ function applyFilters() {
     badge.textContent = faNum(activeCount);
     badge.classList.toggle('hidden', activeCount === 0);
   }
+  const freeChip = $('freeDeliveryChip');
+  if (freeChip) {
+    freeChip.classList.toggle('active', !!f.freeDeliveryOnly);
+    freeChip.setAttribute('aria-pressed', f.freeDeliveryOnly ? 'true' : 'false');
+  }
   const invalidRange = f.minPrice !== null && f.maxPrice !== null && f.minPrice > f.maxPrice;
   $('priceFilterError')?.classList.toggle('hidden', !invalidRange);
 
@@ -1998,6 +2510,7 @@ function applyFilters() {
     const price = Number(card.dataset.price || 0);
     const dist = card.dataset.distance ? Number(card.dataset.distance) : null;
     const isReal = card.dataset.real === '1';
+    const isFree = card.dataset.freeDelivery === '1';
     let ok = true;
     if (invalidRange) ok = false;
     if (f.minDiscount > 0 && discount < f.minDiscount) ok = false;
@@ -2005,6 +2518,7 @@ function applyFilters() {
     if (f.maxPrice !== null && price > f.maxPrice) ok = false;
     if (f.maxDistance !== null && dist !== null && dist > f.maxDistance) ok = false;
     if (f.realOnly && !isReal) ok = false;
+    if (f.freeDeliveryOnly && !isFree) ok = false;
     card.classList.toggle('filtered-out', !ok);
     if (ok) visible++;
   });
@@ -2020,7 +2534,8 @@ function syncFiltersFromInputs() {
   const distRaw = $('maxDistance')?.value || '';
   const maxDistance = distRaw ? Number(distRaw) : null;
   const realOnly = !!$('realDiscountOnly')?.checked;
-  state.filters = { minDiscount, minPrice, maxPrice, maxDistance, realOnly };
+  const freeDeliveryOnly = !!$('freeDeliveryOnly')?.checked;
+  state.filters = { minDiscount, minPrice, maxPrice, maxDistance, realOnly, freeDeliveryOnly };
   $('minDiscountValue').textContent = `${faNum(minDiscount)}٪`;
   applyFilters();
 }
@@ -2031,6 +2546,7 @@ function clearFilters() {
   $('maxPrice').value = '';
   if ($('maxDistance')) $('maxDistance').value = '';
   if ($('realDiscountOnly')) $('realDiscountOnly').checked = false;
+  if ($('freeDeliveryOnly')) $('freeDeliveryOnly').checked = false;
   syncFiltersFromInputs();
 }
 
@@ -2364,6 +2880,14 @@ async function init() {
   });
   $('maxDistance').addEventListener('change', syncFiltersFromInputs);
   $('realDiscountOnly').addEventListener('change', syncFiltersFromInputs);
+  $('freeDeliveryOnly')?.addEventListener('change', syncFiltersFromInputs);
+  $('freeDeliveryChip')?.addEventListener('click', () => {
+    const cb = $('freeDeliveryOnly');
+    if (cb) {
+      cb.checked = !cb.checked;
+      syncFiltersFromInputs();
+    }
+  });
   $('clearFilters').addEventListener('click', clearFilters);
   syncFiltersFromInputs();
 
@@ -2383,9 +2907,11 @@ async function init() {
   // Search box & Voice
   const searchInput = $('searchInput');
   const clearBtn = $('clearSearchBtn');
+  searchInput.addEventListener('focus', checkClipboardForSearch);
   searchInput.addEventListener('input', (e) => {
     const q = e.target.value.trim();
     clearBtn.classList.toggle('hidden', !q);
+    if (q) $('clipboardChip').hidden = true;
     clearTimeout(suggestTimer);
     if (q.length < 2) {
       hideSuggest();
@@ -2397,6 +2923,11 @@ async function init() {
     searchInput.value = '';
     clearBtn.classList.add('hidden');
     hideSuggest();
+    if (state.query) {
+      state.query = '';
+      if (state.mode === 'search') loadDeals('');
+      else reloadCurrent();
+    }
     searchInput.focus();
   });
   $('searchBtn').addEventListener('click', () => {
@@ -2484,9 +3015,18 @@ async function init() {
     $(`${site}Verify`).addEventListener('click', () => otpVerify(site));
   }
 
-  // Diagnostics, Update Checker & Barcode Scanner Bindings
+  // Diagnostics, Update Checker, Barcode Scanner, Backup & Cart Share Bindings
   $('openDiagnosticsBtn')?.addEventListener('click', openDiagnosticsModal);
   $('runDiagnosticsBtn')?.addEventListener('click', runDiagnostics);
+  $('copyDiagnosticsBtn')?.addEventListener('click', copyDiagnosticsReport);
+  $('shareCartTextBtn')?.addEventListener('click', shareCartAsText);
+  $('exportBackupBtn')?.addEventListener('click', exportBackupJson);
+  $('importBackupInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) importBackupJson(file);
+    e.target.value = '';
+  });
+  $('clearCacheHistoryBtn')?.addEventListener('click', clearCacheAndHistory);
   $('checkUpdateBtn')?.addEventListener('click', () => checkForUpdates(true));
   $('updateBannerClose')?.addEventListener('click', () => {
     $('updateBanner').hidden = true;
@@ -2517,10 +3057,13 @@ async function init() {
 
   const aboutVerEl = $('aboutVersion');
   if (aboutVerEl) {
-    const rawVer = isNativeAndroid() && typeof window.TakhfifNative?.getAppVersion === 'function'
-      ? window.TakhfifNative.getAppVersion()
-      : '2.4';
-    aboutVerEl.textContent = `نسخه ${faNum(String(rawVer || '2.4').replace(/^v/, ''))}`;
+    const rawVer = currentAppVersion();
+    const rawCode = isNativeAndroid() && typeof window.TakhfifNative?.getAppVersionCode === 'function'
+      ? window.TakhfifNative.getAppVersionCode()
+      : null;
+    aboutVerEl.textContent = rawCode
+      ? `نسخه ${faNum(rawVer)} (کد ${faNum(rawCode)})`
+      : `نسخه ${faNum(rawVer)}`;
   }
 
   renderAddress();

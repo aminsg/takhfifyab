@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. v2.4). Leave empty for auto tag.'
+        description: 'Release version tag (e.g. v2.5). Leave empty for auto tag.'
         required: false
         default: ''
 
@@ -93,7 +93,7 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "name=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=v2.4.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "name=v2.5.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Android APK
