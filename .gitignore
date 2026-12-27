@@ -5,6 +5,7 @@ data/state.json
 out/
 shot-*.png
 takhfifyab.zip
+takhfifyab-*.zip
 *.jks
 *.keystore
 android/app/release.keystore

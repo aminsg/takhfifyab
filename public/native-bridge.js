@@ -170,6 +170,8 @@ function toPublic(s) {
 let cachedModules = null;
 const localCache = new Map();
 const LOCAL_CACHE_TTL = 120_000;
+const UPDATE_CHECK_TTL_MS = 3 * 60 * 60 * 1000;
+let updateCheckCache = null;
 
 async function loadModules() {
   if (cachedModules) return cachedModules;
@@ -313,11 +315,15 @@ export async function nativeApi(path, options = {}) {
   }
 
   if (route === 'GET /api/update-check') {
+    const force = url.searchParams.get('force') === '1';
+    if (!force && updateCheckCache && Date.now() - updateCheckCache.at < UPDATE_CHECK_TTL_MS) {
+      return { ...updateCheckCache.value, cached: true };
+    }
     try {
       const ghRes = await globalThis.__takhfifFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.6',
+          'User-Agent': 'takhfif-yab/2.7',
         },
       });
       if (ghRes.status === 404) {
@@ -340,7 +346,7 @@ export async function nativeApi(path, options = {}) {
       const apkAsset = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
       const safeGhUrl = (raw) =>
         typeof raw === 'string' && /^https:\/\/github\.com\/aminsg\/takhfifyab(\/|$)/i.test(raw) ? raw : '';
-      return {
+      const payload = {
         ok: true,
         latestTag: String(rel?.tag_name || ''),
         version: String(rel?.tag_name || '').replace(/^v/i, ''),
@@ -351,6 +357,8 @@ export async function nativeApi(path, options = {}) {
         apkName: apkAsset ? String(apkAsset.name) : '',
         publishedAt: String(rel?.published_at || ''),
       };
+      updateCheckCache = { at: Date.now(), value: payload };
+      return payload;
     } catch {
       return { ok: false, reason: 'network', message: 'اتصال به گیت‌هاب برقرار نشد.' };
     }
@@ -417,7 +425,7 @@ export async function nativeApi(path, options = {}) {
     try {
       const offRes = await globalThis.__takhfifFetch(
         `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`,
-        { headers: { 'User-Agent': 'takhfif-yab/2.6 (amin.aghazadeh0098@gmail.com)' } },
+        { headers: { 'User-Agent': 'takhfif-yab/2.7 (amin.aghazadeh0098@gmail.com)' } },
       );
       if (!offRes.ok) return { found: false, barcode: code, query: code };
       const data = await offRes.json();

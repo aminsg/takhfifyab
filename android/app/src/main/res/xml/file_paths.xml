@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Downloaded update APKs shared with the Android package installer -->
+    <external-files-path name="apk" path="apk/" />
+    <cache-path name="apk_cache" path="apk/" />
+</paths>

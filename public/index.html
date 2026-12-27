@@ -14,13 +14,13 @@
     <meta name="apple-mobile-web-app-title" content="تخفیف‌یاب" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="preload" href="./fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/Vazirmatn-Bold.woff2" as="font" type="font/woff2" crossorigin />
     <script>
       try {
         if (localStorage.getItem('takhfif:theme') === 'dark') document.documentElement.dataset.theme = 'dark';
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
   </head>
@@ -123,6 +123,7 @@
           <span id="updateBannerText">نسخه جدید آماده دانلود است</span>
         </div>
         <div class="update-banner-actions">
+          <button id="webUpdateReloadBtn" class="btn primary btn-sm" type="button" hidden>به‌روزرسانی</button>
           <a id="updateBannerLink" class="btn primary btn-sm" href="#" target="_blank" rel="noopener noreferrer">دانلود APK</a>
           <button id="updateBannerClose" class="notice-close" type="button" aria-label="بستن اعلان به‌روزرسانی">
             <span class="icon-slot" data-icon="close"></span>
@@ -344,7 +345,7 @@
               <div>
                 <div class="about-title-row">
                   <strong>تخفیف‌یاب</strong>
-                  <span class="about-version" id="aboutVersion">نسخه ۲.۶</span>
+                  <span class="about-version" id="aboutVersion">نسخه ۲.۷</span>
                 </div>
                 <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
               </div>
@@ -367,8 +368,8 @@
                 <span>توضیحات نسخه فعلی</span>
               </div>
               <p>
-                نسخه ۲.۶ با بخش «فروشگاه‌ها» (فروشگاه‌های محلی هر منطقه با شرایط جداگانه در هر آدرس و مشاهدهٔ کالاهای فروشگاه)،
-                افزودن اسنپ فود (فود پارتی، رستوران‌ها و منو) و کش‌شدن آیکون فروشگاه‌ها، به‌همراه اصلاح شماره نسخه اندروید برای آپدیت بدون مشکل.
+                نسخه ۲.۷: تازه‌سازی خودکار تصاویر محصولات پس از ۷ روز (با نمایش فوری نسخه کش‌شده)، دکمه «به‌روزرسانی» برای نسخه وب هنگام انتشار نسخه جدید،
+                دانلود و نصب مستقیم APK داخل برنامه اندروید، فونت وزیرمتن محلی برای بارگذاری سریع و آفلاین، و کش‌شدن نتیجه بررسی نسخه جدید برای کاهش درخواست‌ها به گیت‌هاب.
               </p>
             </div>
             <div class="about-update-row">

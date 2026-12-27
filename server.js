@@ -59,11 +59,16 @@ const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
 const cache = new Map();
 const CACHE_TTL = 120_000;
+// GitHub Releases API is rate limited for unauthenticated calls, so keep successful
+// update-check answers for a few hours. A manual check sends ?force=1 to bypass this.
+const UPDATE_CHECK_TTL_MS = 3 * 60 * 60 * 1000;
+let updateCheckCache = null;
 
 function cacheGet(key) {
   const hit = cache.get(key);
@@ -557,13 +562,17 @@ async function handleApi(req, res, url) {
   }
 
   if (route === 'GET /api/update-check') {
+    const force = url.searchParams.get('force') === '1';
+    if (!force && updateCheckCache && Date.now() - updateCheckCache.at < UPDATE_CHECK_TTL_MS) {
+      return sendJson(res, 200, { ...updateCheckCache.value, cached: true });
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10_000);
     try {
       const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.6',
+          'User-Agent': 'takhfif-yab/2.7',
         },
         signal: controller.signal,
       });
@@ -587,7 +596,7 @@ async function handleApi(req, res, url) {
       const apkAsset = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.apk'));
       const safeGhUrl = (raw) =>
         typeof raw === 'string' && /^https:\/\/github\.com\/aminsg\/takhfifyab(\/|$)/i.test(raw) ? raw : '';
-      return sendJson(res, 200, {
+      const payload = {
         ok: true,
         latestTag: String(rel?.tag_name || ''),
         version: String(rel?.tag_name || '').replace(/^v/i, ''),
@@ -597,7 +606,9 @@ async function handleApi(req, res, url) {
         apkUrl: safeGhUrl(apkAsset?.browser_download_url),
         apkName: apkAsset ? String(apkAsset.name) : '',
         publishedAt: String(rel?.published_at || ''),
-      });
+      };
+      updateCheckCache = { at: Date.now(), value: payload };
+      return sendJson(res, 200, payload);
     } catch {
       return sendJson(res, 200, {
         ok: false,
@@ -673,7 +684,7 @@ async function handleApi(req, res, url) {
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
       const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
-        headers: { 'User-Agent': 'takhfif-yab/2.6 (amin.aghazadeh0098@gmail.com)' },
+        headers: { 'User-Agent': 'takhfif-yab/2.7 (amin.aghazadeh0098@gmail.com)' },
         signal: controller.signal,
       });
       if (!offRes.ok) {

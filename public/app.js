@@ -66,7 +66,9 @@ const PRICE_HISTORY_KEY = 'takhfif:priceHistory';
 const VIEW_KEY = 'takhfif:viewMode';
 const FEED_CACHE_KEY = 'takhfif:feedCache';
 const FEED_CACHE_MAX = 6;
-const APP_VERSION_FALLBACK = '2.6.0';
+const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
+const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
+const APP_VERSION_FALLBACK = '2.7.0';
 
 const state = {
   app: null,
@@ -1657,6 +1659,92 @@ function writeFeedCache(key, data) {
   }
 }
 
+const pendingApkInstalls = new Map();
+
+window.__takhfifResolveApk = (callbackId, rawJson) => {
+  const entry = pendingApkInstalls.get(callbackId);
+  if (!entry) return;
+  pendingApkInstalls.delete(callbackId);
+  let data = {};
+  try {
+    data = JSON.parse(rawJson);
+  } catch {
+    data = { ok: false, error: 'پاسخ نامعتبر از برنامه اندروید' };
+  }
+  entry.resolve(data);
+};
+
+function canInstallApkInApp() {
+  return isNativeAndroid() && typeof window.TakhfifNative?.downloadAndInstallApk === 'function';
+}
+
+function downloadAndInstallApk(url) {
+  return new Promise((resolve, reject) => {
+    const callbackId = `apk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    pendingApkInstalls.set(callbackId, { resolve, reject });
+    try {
+      window.TakhfifNative.downloadAndInstallApk(callbackId, String(url));
+    } catch (err) {
+      pendingApkInstalls.delete(callbackId);
+      reject(err);
+    }
+  });
+}
+
+function setUpdateStatus(text, type = 'info') {
+  const statusBox = $('updateCheckStatus');
+  if (!statusBox) return;
+  statusBox.hidden = false;
+  statusBox.className = `update-check-status ${type}`;
+  statusBox.textContent = text;
+}
+
+// In the Android app, download the APK inside the app and open the system installer.
+async function startApkInstall(url) {
+  const safe = safeUrl(url);
+  if (!safe) return;
+  if (!canInstallApkInApp()) {
+    openExternal(safe);
+    return;
+  }
+  setUpdateStatus('در حال دانلود نسخه جدید… لطفاً صبر کنید.', 'info');
+  showToast('در حال دانلود نسخه جدید…');
+  try {
+    const res = await downloadAndInstallApk(safe);
+    if (!res?.ok) {
+      const msg = res?.error || 'دانلود نسخه جدید ناموفق بود.';
+      setUpdateStatus(msg, 'error');
+      showToast(msg);
+      return;
+    }
+    if (res.install === 'settings') {
+      const msg = 'برای نصب، اجازه «نصب برنامه‌های ناشناس» برای تخفیف‌یاب را روشن کنید و دوباره دکمه نصب را بزنید.';
+      setUpdateStatus(msg, 'info');
+      showToast(msg);
+      return;
+    }
+    const okMsg = 'فایل نسخه جدید دانلود شد؛ پنجره نصب اندروید باز شد.';
+    setUpdateStatus(okMsg, 'ok');
+    showToast(okMsg);
+  } catch (err) {
+    const msg = err?.message || 'دانلود نسخه جدید ناموفق بود.';
+    setUpdateStatus(msg, 'error');
+    showToast(msg);
+  }
+}
+
+// The automatic check is cached for a few hours to avoid GitHub API rate limits.
+// A manual check always asks for fresh data.
+async function fetchUpdateInfo(force = false) {
+  const stored = loadJson(UPDATE_CHECK_KEY, null);
+  if (!force && stored?.at && stored?.data?.ok && Date.now() - stored.at < UPDATE_CHECK_CACHE_MS) {
+    return stored.data;
+  }
+  const res = await api(force ? '/api/update-check?force=1' : '/api/update-check');
+  if (res?.ok) saveJson(UPDATE_CHECK_KEY, { at: Date.now(), data: res });
+  return res;
+}
+
 async function checkForUpdates(manual = false) {
   const statusBox = $('updateCheckStatus');
   const btn = $('checkUpdateBtn');
@@ -1667,7 +1755,7 @@ async function checkForUpdates(manual = false) {
   }
   if (manual && btn) btn.disabled = true;
   try {
-    const res = await api('/api/update-check');
+    const res = await fetchUpdateInfo(manual);
     if (!res?.ok) {
       if (manual && statusBox) {
         statusBox.hidden = false;
@@ -1681,21 +1769,28 @@ async function checkForUpdates(manual = false) {
     const isNewer = remoteVer && compareVersions(remoteVer, localVer) > 0;
     const downloadUrl = safeUrl(res.apkUrl || res.htmlUrl);
     if (isNewer) {
+      const apkDirect = !!(canInstallApkInApp() && safeUrl(res.apkUrl));
+      const actionLabel = apkDirect ? 'دریافت و نصب نسخه جدید' : `دانلود ${escapeHtml(res.apkName || 'نسخه جدید')}`;
       if (statusBox) {
         statusBox.hidden = false;
         statusBox.className = 'update-check-status ok';
         statusBox.innerHTML = `نسخه جدید <b>${escapeHtml(res.latestTag || remoteVer)}</b> در دسترس است (نسخه فعلی: ${escapeHtml(localVer)}).` +
           (downloadUrl
-            ? `<br><a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer">${icon('download', 15)} دانلود ${escapeHtml(res.apkName || 'نسخه جدید')}</a>`
+            ? `<br><a href="${escapeHtml(downloadUrl)}"${apkDirect ? ' data-apk-install="1"' : ' target="_blank" rel="noopener noreferrer"'}>${icon('download', 15)} ${actionLabel}</a>`
             : '');
       }
       const banner = $('updateBanner');
       const bannerText = $('updateBannerText');
       const bannerLink = $('updateBannerLink');
+      const webReloadBtn = $('webUpdateReloadBtn');
       if (banner && bannerText && bannerLink) {
         bannerText.textContent = `نسخه جدید تخفیف‌یاب (${faNum(remoteVer)}) آماده دانلود است`;
+        if (webReloadBtn) webReloadBtn.hidden = true;
         if (downloadUrl) {
           bannerLink.href = downloadUrl;
+          if (apkDirect) bannerLink.dataset.apkInstall = '1';
+          else delete bannerLink.dataset.apkInstall;
+          bannerLink.textContent = apkDirect ? 'دریافت و نصب نسخه جدید' : 'دانلود APK';
           bannerLink.hidden = false;
         } else {
           bannerLink.hidden = true;
@@ -1716,6 +1811,40 @@ async function checkForUpdates(manual = false) {
   } finally {
     if (manual && btn) btn.disabled = false;
   }
+}
+
+/* ---------- Web/PWA update prompt ---------- */
+
+function showWebUpdateBanner() {
+  const banner = $('updateBanner');
+  const bannerText = $('updateBannerText');
+  const reloadBtn = $('webUpdateReloadBtn');
+  const downloadLink = $('updateBannerLink');
+  if (!banner || !bannerText) return;
+  bannerText.textContent = 'نسخه جدید وب تخفیف‌یاب آماده است؛ برای استفاده، روی «به‌روزرسانی» بزنید.';
+  if (reloadBtn) reloadBtn.hidden = false;
+  if (downloadLink) downloadLink.hidden = true;
+  banner.hidden = false;
+}
+
+function watchServiceWorkerUpdates() {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // First install also fires controllerchange (clients.claim); prompt only for real updates.
+    if (!hadController) return;
+    showWebUpdateBanner();
+  });
+  $('webUpdateReloadBtn')?.addEventListener('click', () => location.reload());
+  navigator.serviceWorker
+    .register('./sw.js', { updateViaCache: 'none' })
+    .then((reg) => {
+      const check = () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', check);
+      setInterval(check, 30 * 60 * 1000);
+    })
+    .catch(() => {});
 }
 
 async function runDiagnostics() {
@@ -3480,6 +3609,12 @@ async function init() {
   $('updateBannerClose')?.addEventListener('click', () => {
     $('updateBanner').hidden = true;
   });
+  document.addEventListener('click', (e) => {
+    const link = e.target?.closest?.('a[data-apk-install]');
+    if (!link || !canInstallApkInApp()) return;
+    e.preventDefault();
+    startApkInstall(link.getAttribute('href') || '');
+  });
   $('scanBarcodeBtn')?.addEventListener('click', openBarcodeScanner);
   $('barcodeManualBtn')?.addEventListener('click', () => submitBarcode($('barcodeManualInput')?.value));
   $('barcodeManualInput')?.addEventListener('keydown', (e) => {
@@ -3563,7 +3698,7 @@ async function init() {
   setTimeout(() => checkForUpdates(false), 1800);
 
   if (!isNativeAndroid() && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    watchServiceWorkerUpdates();
   }
 }
 

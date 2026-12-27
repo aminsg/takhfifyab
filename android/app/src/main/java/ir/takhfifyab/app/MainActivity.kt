@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -24,6 +25,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,6 +41,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -328,6 +332,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Opens the system package installer for a downloaded APK.
+     * Returns "opened" when the installer started, or "settings" when the user must
+     * first allow installs from this app (Android 8+).
+     */
+    private fun openApkInstaller(file: File): String {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(settingsIntent)
+            return "settings"
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        return "opened"
+    }
+
+    private fun resolveApkCallback(callbackId: String, result: JSONObject) {
+        val payload = JSONObject.quote(result.toString())
+        val cbId = JSONObject.quote(callbackId)
+        runOnUiThread {
+            if (!isDestroyed) {
+                webView.evaluateJavascript(
+                    "window.__takhfifResolveApk && window.__takhfifResolveApk($cbId, $payload)",
+                    null
+                )
+            }
+        }
+    }
+
     override fun onDestroy() {
         ioExecutor.shutdownNow()
         webView.destroy()
@@ -342,9 +387,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.6.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.7.0"
             } catch (_: Throwable) {
-                "2.6.0"
+                "2.7.0"
             }
         }
 
@@ -359,7 +404,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                2060000
+                2070000
             }
         }
 
@@ -379,6 +424,60 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openExternalUrl(url: String) {
             runOnUiThread { openExternal(url) }
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallApk(callbackId: String, url: String) {
+            ioExecutor.execute {
+                try {
+                    val target = url.trim()
+                    val allowed = target.startsWith("https://github.com/aminsg/takhfifyab/") ||
+                        target.startsWith("https://api.github.com/repos/aminsg/takhfifyab/")
+                    if (!allowed) throw SecurityException("نشانی دانلود نامعتبر است")
+
+                    val baseDir = getExternalFilesDir(null) ?: cacheDir
+                    val dir = File(baseDir, "apk").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() }
+                    val rawName = target.substringBefore('?').substringAfterLast('/')
+                    val fileName = if (rawName.endsWith(".apk", ignoreCase = true)) rawName else "TakhfifYab-update.apk"
+                    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outFile = File(dir, safeName)
+
+                    val request = Request.Builder()
+                        .url(target)
+                        .header("User-Agent", "takhfif-yab/2.7")
+                        .build()
+                    httpClient.newCall(request).execute().use { resp ->
+                        if (!resp.isSuccessful) throw IOException("پاسخ نامعتبر از سرور (HTTP ${resp.code})")
+                        val body = resp.body ?: throw IOException("پاسخ خالی از سرور")
+                        if (body.contentLength() > 150L * 1024 * 1024) {
+                            throw IOException("حجم فایل نسخه جدید بیش از حد مجاز است")
+                        }
+                        body.byteStream().use { input ->
+                            outFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                    if (outFile.length() < 1024L) throw IOException("فایل دانلودشده خالی است")
+
+                    runOnUiThread {
+                        val result = JSONObject()
+                        try {
+                            result.put("install", openApkInstaller(outFile))
+                            result.put("ok", true)
+                        } catch (err: Throwable) {
+                            result.put("ok", false)
+                            result.put("error", err.message ?: "باز کردن نصب‌کننده ناموفق بود")
+                        }
+                        result.put("size", outFile.length())
+                        resolveApkCallback(callbackId, result)
+                    }
+                } catch (err: Throwable) {
+                    val result = JSONObject()
+                    result.put("ok", false)
+                    result.put("error", err.message ?: "دانلود نسخه جدید ناموفق بود")
+                    resolveApkCallback(callbackId, result)
+                }
+            }
         }
 
         @JavascriptInterface
