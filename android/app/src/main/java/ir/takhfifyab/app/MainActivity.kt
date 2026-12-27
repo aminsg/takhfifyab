@@ -18,9 +18,11 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -56,6 +58,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingBackupContent: String? = null
 
     private val cookieStore = mutableListOf<Cookie>()
 
@@ -128,6 +132,43 @@ class MainActivity : AppCompatActivity() {
             req.grant(granted.toTypedArray())
         } else {
             req.deny()
+        }
+    }
+
+    // Handles <input type="file"> inside the WebView (backup JSON and barcode photo).
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = pendingFileCallback
+        pendingFileCallback = null
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val uris = mutableListOf<Uri>()
+            result.data?.data?.let { uris.add(it) }
+            val clip = result.data?.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
+            }
+            if (uris.isNotEmpty()) cb?.onReceiveValue(uris.toTypedArray()) else cb?.onReceiveValue(null)
+        } else {
+            cb?.onReceiveValue(null)
+        }
+    }
+
+    // Saves the complete backup JSON file through Android's document picker.
+    private val saveBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val content = pendingBackupContent
+        pendingBackupContent = null
+        if (result.resultCode == RESULT_OK && result.data?.data != null && content != null) {
+            try {
+                contentResolver.openOutputStream(result.data!!.data!!)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(this, "فایل پشتیبان کامل ذخیره شد", Toast.LENGTH_SHORT).show()
+            } catch (err: Throwable) {
+                Toast.makeText(this, "ذخیره فایل پشتیبان ناموفق بود", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -249,6 +290,31 @@ class MainActivity : AppCompatActivity() {
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         )
                     )
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = filePathCallback
+                return try {
+                    val isImage = fileChooserParams?.acceptTypes?.any { it.startsWith("image/", ignoreCase = true) } == true
+                    val intent = Intent(if (isImage) Intent.ACTION_GET_CONTENT else Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = if (isImage) "image/*" else "*/*"
+                        if (!isImage) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+                        }
+                    }
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Throwable) {
+                    pendingFileCallback = null
+                    filePathCallback?.onReceiveValue(null)
+                    false
                 }
             }
 
@@ -387,9 +453,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.7.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.8.2"
             } catch (_: Throwable) {
-                "2.7.0"
+                "2.8.2"
             }
         }
 
@@ -404,7 +470,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                2070000
+                2080000
             }
         }
 
@@ -445,7 +511,7 @@ class MainActivity : AppCompatActivity() {
 
                     val request = Request.Builder()
                         .url(target)
-                        .header("User-Agent", "takhfif-yab/2.7")
+                        .header("User-Agent", "takhfif-yab/2.8")
                         .build()
                     httpClient.newCall(request).execute().use { resp ->
                         if (!resp.isSuccessful) throw IOException("پاسخ نامعتبر از سرور (HTTP ${resp.code})")
@@ -476,6 +542,25 @@ class MainActivity : AppCompatActivity() {
                     result.put("ok", false)
                     result.put("error", err.message ?: "دانلود نسخه جدید ناموفق بود")
                     resolveApkCallback(callbackId, result)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun saveBackupFile(fileName: String, content: String) {
+            runOnUiThread {
+                try {
+                    pendingBackupContent = content
+                    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "takhfif-yab-backup.json" }
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, safeName)
+                    }
+                    saveBackupLauncher.launch(intent)
+                } catch (_: Throwable) {
+                    pendingBackupContent = null
+                    shareText("پشتیبان تخفیف‌یاب", content)
                 }
             }
         }

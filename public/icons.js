@@ -7,6 +7,7 @@ const SVG_BASE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const PATHS = {
   // Navigation & actions
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9.5"/>',
+  menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/>',
   flame: '<path d="M12 22c4.4 0 7-2.9 7-7 0-4.2-3.2-6.8-4.6-9.4-.4-.7-1.4-.6-1.7.1-.6 1.5-1.4 2.5-2.7 3.3-.2-2-1-3.8-2.4-5.2-.5-.5-1.4-.1-1.3.6C6.4 7.7 5 10.8 5 15c0 4.1 2.6 7 7 7Z"/><path d="M12 22c-1.8 0-3-1.2-3-3 0-1.6 1.2-2.7 2.2-3.7.4-.4 1.1-.4 1.5 0C13.8 16.3 15 17.4 15 19c0 1.8-1.2 3-3 3Z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
@@ -55,6 +56,9 @@ const PATHS = {
   upload: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>',
   clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
   split: '<path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.2-2.8L3 3"/><path d="m15 9 6-6"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.5-3.3 2 2 0 0 1 1.5-3.3H19a2 2 0 0 0 2-2.1A9 9 0 0 0 12 3Z"/><circle cx="7.5" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="17" cy="11" r="1" fill="currentColor" stroke="none"/>',
+  compact: '<rect x="3.5" y="3.5" width="7" height="10" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="10" rx="1.5"/><rect x="3.5" y="16" width="7" height="4.5" rx="1.5"/><rect x="13.5" y="16" width="7" height="4.5" rx="1.5"/>',
+  showcase: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15h18"/><circle cx="8" cy="9" r="1.6"/><path d="m12 11 3-3 4 4"/>',
 
   // Product Categories
   all: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',

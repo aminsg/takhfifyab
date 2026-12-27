@@ -57,8 +57,62 @@ const PRESET_CITIES = [
   { label: 'بندرعباس', lat: 27.1832, lon: 56.2666 },
 ];
 
+const PROVINCE_CITIES = {
+  'تهران': [
+    ['تهران', 35.6892, 51.389], ['اسلامشهر', 35.552, 51.235], ['شهریار', 35.659, 51.059],
+    ['ورامین', 35.324, 51.646], ['رباط‌کریم', 35.484, 51.083], ['دماوند', 35.718, 52.065],
+  ],
+  'البرز': [['کرج', 35.84, 50.9391], ['فردیس', 35.724, 50.985], ['نظرآباد', 35.95, 50.61]],
+  'خراسان رضوی': [['مشهد', 36.2605, 59.6168], ['نیشابور', 36.213, 58.796], ['سبزوار', 36.212, 57.681], ['تربت حیدریه', 35.274, 59.219]],
+  'اصفهان': [['اصفهان', 32.6546, 51.668], ['کاشان', 33.983, 51.436], ['خمینی‌شهر', 32.7, 51.52], ['نجف‌آباد', 32.633, 51.366], ['شهرضا', 32.009, 51.864]],
+  'فارس': [['شیراز', 29.5918, 52.5837], ['مرودشت', 29.875, 52.803], ['کازرون', 29.62, 51.65], ['جهرم', 28.5, 53.56]],
+  'قم': [['قم', 34.6416, 50.8746]],
+  'قزوین': [['قزوین', 36.2688, 50.0041], ['الوند', 36.168, 50.067]],
+  'گیلان': [['رشت', 37.2808, 49.5832], ['لاهیجان', 37.207, 50.004], ['بندر انزلی', 37.472, 49.462], ['لنگرود', 37.197, 50.153]],
+  'آذربایجان شرقی': [['تبریز', 38.0962, 46.2738], ['مراغه', 37.392, 46.24], ['مرند', 38.423, 45.775], ['اهر', 38.476, 47.07]],
+  'خوزستان': [['اهواز', 31.3183, 48.6706], ['دزفول', 32.381, 48.405], ['آبادان', 30.339, 48.304], ['خرمشهر', 30.44, 48.184]],
+  'مازندران': [['ساری', 36.5633, 53.0601], ['بابل', 36.5513, 52.679], ['آمل', 36.47, 52.35], ['قائم‌شهر', 36.463, 52.86], ['نوشهر', 36.65, 51.5]],
+  'گلستان': [['گرگان', 36.8427, 54.4439], ['گنبد کاووس', 37.25, 55.167]],
+  'کرمانشاه': [['کرمانشاه', 34.3142, 47.065]],
+  'همدان': [['همدان', 34.7983, 48.5146], ['ملایر', 34.296, 48.823]],
+  'یزد': [['یزد', 31.8974, 54.3569], ['میبد', 32.25, 54.017]],
+  'آذربایجان غربی': [['ارومیه', 37.5527, 45.0761], ['خوی', 38.55, 44.95], ['بوکان', 36.52, 46.21]],
+  'زنجان': [['زنجان', 36.6764, 48.4963], ['ابهر', 36.146, 49.224]],
+  'هرمزگان': [['بندرعباس', 27.1832, 56.2666], ['قشم', 26.949, 56.269], ['میناب', 27.1, 57.08]],
+  'کرمان': [['کرمان', 30.2839, 57.0834], ['رفسنجان', 30.407, 55.99], ['سیرجان', 29.452, 55.681]],
+  'سیستان و بلوچستان': [['زاهدان', 29.496, 60.863], ['چابهار', 25.29, 60.643]],
+  'کردستان': [['سنندج', 35.311, 46.996], ['مریوان', 35.527, 46.176]],
+  'لرستان': [['خرم‌آباد', 33.487, 48.356], ['بروجرد', 33.898, 48.751]],
+  'بوشهر': [['بوشهر', 28.923, 50.838], ['برازجان', 29.27, 51.22]],
+  'اردبیل': [['اردبیل', 38.249, 48.294]],
+  'مرکزی': [['اراک', 34.095, 49.69], ['ساوه', 35.021, 50.356]],
+  'چهارمحال و بختیاری': [['شهرکرد', 32.326, 50.857]],
+  'خراسان شمالی': [['بجنورد', 37.475, 57.33]],
+  'خراسان جنوبی': [['بیرجند', 32.866, 59.221]],
+  'ایلام': [['ایلام', 33.637, 46.423]],
+  'کهگیلویه و بویراحمد': [['یاسوج', 30.669, 51.588]],
+  'سمنان': [['سمنان', 35.577, 53.392], ['شاهرود', 36.418, 54.976]],
+};
+
+const VIEW_MODES = ['grid', 'list', 'compact', 'showcase'];
+const VIEW_MODE_LABELS = {
+  grid: 'شبکه‌ای',
+  list: 'لیستی',
+  compact: 'فشرده',
+  showcase: 'ویترینی',
+};
+const THEME_PALETTES = [
+  { id: 'red', name: 'قرمز', color: '#e23744' },
+  { id: 'ocean', name: 'اقیانوس', color: '#2563eb' },
+  { id: 'emerald', name: 'زمرد', color: '#0d9488' },
+  { id: 'violet', name: 'بنفش', color: '#7c3aed' },
+  { id: 'amber', name: 'کهربایی', color: '#d97706' },
+];
+
 const AUTO_REFRESH_MS = 180000;
 const THEME_KEY = 'takhfif:theme';
+const PALETTE_KEY = 'takhfif:palette';
+const SITES_KEY = 'takhfif:selectedSites';
 const FAV_KEY = 'takhfif:favorites';
 const CART_KEY = 'takhfif:cart';
 const HISTORY_KEY = 'takhfif:searchHistory';
@@ -68,7 +122,7 @@ const FEED_CACHE_KEY = 'takhfif:feedCache';
 const FEED_CACHE_MAX = 6;
 const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
-const APP_VERSION_FALLBACK = '2.7.0';
+const APP_VERSION_FALLBACK = '2.8.2';
 
 const state = {
   app: null,
@@ -98,8 +152,12 @@ const state = {
   priceHistory: {},
   multiAddress: false,
   storeFilter: 'all',
+  storeFilterText: '',
+  storeOpenOnly: false,
   storeData: null,
   storeView: null,
+  provinceLocs: null,
+  provinceLabel: '',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -120,6 +178,27 @@ function safeUrl(raw) {
   const s = String(raw || '').trim();
   if (/^https?:\/\//i.test(s)) return s;
   return '';
+}
+
+/**
+ * Ask image CDNs for a small thumbnail instead of the heavy original file.
+ * Digikala/Jet (dkstatics) use Alibaba OSS image processing; Okala uses rs:fill/size.
+ */
+function optimizeImageUrl(raw, size = 200) {
+  const u = safeUrl(raw);
+  if (!u) return '';
+  const process = `image/resize,m_lfit,h_${size},w_${size}/quality,q_85`;
+  if (/^https?:\/\/[^/]*dkstatics[^/]*\.digikala\.com\//i.test(u)) {
+    if (/[?&]x-oss-process=/i.test(u)) {
+      return u.replace(/([?&])x-oss-process=[^&#]*/i, `$1x-oss-process=${process}`);
+    }
+    return `${u}${u.includes('?') ? '&' : '?'}x-oss-process=${process}`;
+  }
+  if (/^https?:\/\/asset\.okala\.com\//i.test(u)) {
+    if (/\/size:\d+:\d+\//i.test(u)) return u.replace(/\/size:\d+:\d+\//i, `/size:${size}:${size}/`);
+    return u.replace(/\/rs:fill\//i, `/rs:fill/size:${size}:${size}/`);
+  }
+  return u;
 }
 
 function hydrateStaticIcons() {
@@ -331,6 +410,14 @@ function updateCounts() {
   if ($('favCount')) $('favCount').textContent = faNum(favLen);
   if ($('profileFavCount')) $('profileFavCount').textContent = faNum(favLen);
   if ($('cartCount')) $('cartCount').textContent = faNum(pendingQty);
+  if ($('sidebarFavCount')) {
+    $('sidebarFavCount').textContent = faNum(favLen);
+    $('sidebarFavCount').classList.toggle('hidden', favLen <= 0);
+  }
+  if ($('sidebarCartCount')) {
+    $('sidebarCartCount').textContent = faNum(pendingQty);
+    $('sidebarCartCount').classList.toggle('hidden', pendingQty <= 0);
+  }
   const navBadge = $('navCartBadge');
   if (navBadge) {
     navBadge.textContent = faNum(pendingQty);
@@ -434,6 +521,13 @@ function shareCurrent() {
   params.set('sites', sitesParam());
   if (state.mode === 'category' && state.category) params.set('cat', state.category.id);
   if (state.query) params.set('q', state.query);
+  if (state.mode === 'search' && state.provinceLocs?.length) {
+    params.set('province', state.provinceLabel || '');
+    params.set(
+      'locs',
+      state.provinceLocs.map((l) => `${Number(l.lat).toFixed(4)},${Number(l.lon).toFixed(4)},${l.label || ''}`).join('|'),
+    );
+  }
   const url = `${location.origin}${location.pathname}?${params.toString()}`;
   return shareLink(url, state.feedTitle || 'تخفیف‌یاب');
 }
@@ -450,7 +544,7 @@ function renderFavorites() {
   for (const item of state.favorites) {
     const row = document.createElement('div');
     row.className = 'list-row';
-    const imgUrl = safeUrl(item.image);
+    const imgUrl = optimizeImageUrl(item.image);
     const spark = sparklineSvg(state.priceHistory[item.id] || []);
     const siteName = SITE_NAMES[item.site] || item.site;
     const linkHref = safeUrl(item.url);
@@ -679,7 +773,7 @@ function renderCart() {
     });
     row.appendChild(cb);
 
-    const imgUrl = safeUrl(item.image);
+    const imgUrl = optimizeImageUrl(item.image);
     if (imgUrl) {
       const img = document.createElement('img');
       img.src = imgUrl;
@@ -872,6 +966,7 @@ function renderAddress() {
     }`;
   }
   renderAddressList();
+  syncSidebar();
 }
 
 let editingAddressId = null;
@@ -1085,6 +1180,172 @@ function activeCityLabelFor(a) {
 
 function activeCityLabel() {
   return activeCityLabelFor(state.app?.address);
+}
+
+function normalizePlaceName(s) {
+  return String(s || '')
+    .replace(/[يئ]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function provinceForAddress(a) {
+  if (!a) return '';
+  const label = normalizePlaceName(a.label);
+  for (const [province, cities] of Object.entries(PROVINCE_CITIES)) {
+    for (const [name] of cities) {
+      if (label.includes(normalizePlaceName(name))) return province;
+    }
+  }
+  const lat = Number(a.lat);
+  const lon = Number(a.lon);
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    let best = '';
+    let bestKm = Infinity;
+    for (const [province, cities] of Object.entries(PROVINCE_CITIES)) {
+      for (const [, cLat, cLon] of cities) {
+        const km = cityDistanceKm({ lat, lon }, { lat: cLat, lon: cLon });
+        if (km < bestKm) {
+          bestKm = km;
+          best = province;
+        }
+      }
+    }
+    if (bestKm <= 45) return best;
+  }
+  return '';
+}
+
+/** Province of the active address plus up to 5 city points to search across. */
+function currentProvinceInfo() {
+  const addr = state.app?.address;
+  const province = provinceForAddress(addr);
+  if (!province) return { province: '', locs: [] };
+  const locs = [];
+  const add = (lat, lon, label) => {
+    if (locs.length >= 5) return;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    if (locs.some((l) => Math.abs(l.lat - lat) < 0.05 && Math.abs(l.lon - lon) < 0.05)) return;
+    locs.push({ lat, lon, label: label || province });
+  };
+  for (const [name, lat, lon] of PROVINCE_CITIES[province] || []) add(lat, lon, `${name}، ${province}`);
+  for (const a of state.app?.addresses || []) {
+    if (provinceForAddress(a) === province) add(Number(a.lat), Number(a.lon), a.label || province);
+  }
+  if (addr && Number.isFinite(Number(addr.lat))) add(Number(addr.lat), Number(addr.lon), addr.label || province);
+  return { province, locs };
+}
+
+let provinceReqSeq = 0;
+
+function provinceMetaHtml(q, info, count = null) {
+  const parts = [
+    `<span class="cond-chip note">${icon('tag', 12)} ${escapeHtml(q)}</span>`,
+    `<span class="cond-chip note">${icon('pin', 12)} استان ${escapeHtml(info.province)}</span>`,
+    `<span class="cond-chip note">${icon('map', 12)} ${faNum(info.locs.length)} شهر</span>`,
+  ];
+  if (count !== null) parts.push(`<span class="cond-chip ok">${faNum(count)} پیشنهاد</span>`);
+  return parts.join('');
+}
+
+function renderProvinceResults(data, q, info) {
+  const box = $('provinceResults');
+  const meta = $('provinceModalMeta');
+  if (!box) return;
+  const offers = Array.isArray(data?.offers) ? data.offers : [];
+  if (meta) meta.innerHTML = provinceMetaHtml(q, info, offers.length);
+  if (!offers.length) {
+    box.innerHTML = `<div class="empty"><b>پیشنهادی پیدا نشد</b>در فروشگاه‌های استان ${escapeHtml(info.province)} برای «${escapeHtml(q)}» کالایی پیدا نشد. عبارت دیگری را امتحان کنید یا فروشگاه‌های بیشتری را فعال کنید.</div>`;
+    return;
+  }
+  box.innerHTML = '';
+  const best = offers[0];
+  const bestStore = SITE_NAMES[best.site] || best.siteName || best.site || '';
+  const banner = document.createElement('div');
+  banner.className = 'province-best';
+  banner.innerHTML = `${icon('checkCircle', 16)}<span>ارزان‌ترین: ${fmt(best.final)} تومان در ${escapeHtml(bestStore)}${
+    best.shop ? ` (${escapeHtml(best.shop)})` : ''
+  }</span>`;
+  box.appendChild(banner);
+
+  for (const o of offers.slice(0, 80)) {
+    const row = document.createElement('div');
+    row.className = 'province-offer';
+    const imgUrl = optimizeImageUrl(o.image);
+    const url = safeUrl(o.url);
+    const store = SITE_NAMES[o.site] || o.siteName || o.site || '';
+    const metaParts = [`<span>${escapeHtml(store)}</span>`];
+    if (o.shop) metaParts.push(`<span>· ${escapeHtml(o.shop)}</span>`);
+    if (o.addressLabel) metaParts.push(`<span>· ${escapeHtml(o.addressLabel)}</span>`);
+    if (o.deliveryFee === 0) metaParts.push('<span class="cond-chip free">ارسال رایگان</span>');
+    else if (o.deliveryFee > 0) metaParts.push(`<span>· ارسال ${fmt(o.deliveryFee)} تومان</span>`);
+    row.innerHTML = `
+      <div class="province-offer-thumb">${
+        imgUrl
+          ? `<img src="${escapeHtml(imgUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+          : icon('imageOff', 20)
+      }</div>
+      <div class="province-offer-info">
+        <a class="province-offer-title" href="${escapeHtml(url || '#')}" ${url ? 'target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(o.title || q)}</a>
+        <div class="province-offer-meta">${metaParts.join('')}</div>
+        <div class="province-offer-price-row">
+          <span class="province-offer-price">${fmt(o.final)} تومان</span>
+          ${o.old && o.old > o.final ? `<span class="province-offer-old">${fmt(o.old)}</span>` : ''}
+          ${o.discountPct > 0 ? `<span class="province-offer-off">${faNum(o.discountPct)}٪</span>` : ''}
+        </div>
+      </div>
+      <a class="btn primary btn-sm province-offer-link" href="${escapeHtml(url || '#')}" ${url ? 'target="_blank" rel="noopener noreferrer"' : ''}>مشاهده</a>
+    `;
+    const img = row.querySelector('img');
+    img?.addEventListener('error', () => {
+      const holder = row.querySelector('.province-offer-thumb');
+      if (holder) holder.innerHTML = icon('imageOff', 20);
+    });
+    if (isNativeAndroid() && url) {
+      row.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          openExternal(url);
+        });
+      });
+    }
+    box.appendChild(row);
+  }
+}
+
+// Opens the province-wide cheapest search inside its own sheet without changing the main feed.
+async function startProvinceSearch(title) {
+  const q = String(title || '').trim();
+  if (q.length < 2) return;
+  const info = currentProvinceInfo();
+  if (!info.province) {
+    showToast('استان آدرس فعال مشخص نشد');
+    return;
+  }
+  if (!state.selectedSites.size) {
+    showToast('حداقل یک فروشگاه را فعال کنید');
+    return;
+  }
+  const seq = ++provinceReqSeq;
+  $('provinceModalTitle').textContent = `ارزان‌ترین در استان ${info.province}`;
+  $('provinceModalMeta').innerHTML = provinceMetaHtml(q, info);
+  $('provinceResults').innerHTML = `<div class="province-loading">در حال جستجو در فروشگاه‌های استان ${escapeHtml(info.province)}…</div>`;
+  openModal('provinceModal');
+
+  const params = new URLSearchParams({ q, sort: 'price', sites: sitesParam(), province: info.province, flat: '1', page: '1' });
+  params.set(
+    'locs',
+    info.locs.map((l) => `${Number(l.lat).toFixed(4)},${Number(l.lon).toFixed(4)},${l.label || ''}`).join('|'),
+  );
+  try {
+    const data = await api(`/api/search?${params.toString()}`);
+    if (seq !== provinceReqSeq) return;
+    renderProvinceResults(data, q, info);
+  } catch (err) {
+    if (seq !== provinceReqSeq) return;
+    $('provinceResults').innerHTML = `<div class="empty"><b>جستجو در استان ناموفق بود</b>${escapeHtml(err?.message || 'دوباره تلاش کنید')}</div>`;
+  }
 }
 
 function renderPresetCities() {
@@ -1442,6 +1703,10 @@ function closeModal(id) {
 }
 
 window.__takhfifHandleBack = () => {
+  if (sidebarOpen) {
+    closeSidebar();
+    return true;
+  }
   if (openModalsStack.length) {
     closeModal(openModalsStack[openModalsStack.length - 1]);
     return true;
@@ -1452,6 +1717,84 @@ window.__takhfifHandleBack = () => {
   }
   return false;
 };
+
+/* ---------- Professional Side Drawer ---------- */
+
+let sidebarOpen = false;
+
+function renderSidebarCategories() {
+  const box = $('sidebarCategories');
+  if (!box) return;
+  box.innerHTML = '';
+  const cats = state.app?.categories?.length ? state.app.categories : FALLBACK_CATEGORIES;
+  for (const cat of cats) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `sidebar-cat-chip${state.mode === 'category' && state.category?.id === cat.id ? ' active' : ''}`;
+    btn.innerHTML = `${icon(cat.icon || 'tag', 14)}<span>${escapeHtml(cat.title)}</span>`;
+    btn.addEventListener('click', () => {
+      closeSidebar();
+      loadCategory(cat);
+    });
+    box.appendChild(btn);
+  }
+}
+
+function syncSidebar() {
+  const addr = state.app?.address;
+  const label = !addr
+    ? 'آدرس ثبت نشده'
+    : addr.label === 'موقعیت فعلی من (GPS)'
+      ? `موقعیت GPS (${formatCoords(addr)})`
+      : addr.label;
+  if ($('sidebarAddressLabel')) $('sidebarAddressLabel').textContent = label;
+  const favLen = state.favorites.length;
+  const pendingQty = state.cart.reduce((n, i) => n + (i.checked ? 0 : i.qty || 1), 0);
+  if ($('sidebarFavCount')) {
+    $('sidebarFavCount').textContent = faNum(favLen);
+    $('sidebarFavCount').classList.toggle('hidden', favLen <= 0);
+  }
+  if ($('sidebarCartCount')) {
+    $('sidebarCartCount').textContent = faNum(pendingQty);
+    $('sidebarCartCount').classList.toggle('hidden', pendingQty <= 0);
+  }
+  document.querySelectorAll('#sidebar [data-sidebar-action]').forEach((btn) => {
+    const action = btn.dataset.sidebarAction;
+    const active =
+      (action === 'deals' && state.mode === 'deals' && !state.query && !state.category) ||
+      (action === 'amazing' && state.mode === 'amazing') ||
+      (action === 'stores' && state.mode === 'stores');
+    btn.classList.toggle('active', active);
+  });
+  const themeBtn = $('sidebarThemeBtn');
+  if (themeBtn) {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    themeBtn.innerHTML = `${icon(dark ? 'sun' : 'moon', 16)}<span>${dark ? 'حالت روشن' : 'حالت تاریک'}</span>`;
+  }
+  const verEl = $('sidebarVersion');
+  if (verEl) verEl.textContent = `نسخه ${faNum(currentAppVersion())}`;
+  renderSidebarCategories();
+}
+
+function openSidebar() {
+  sidebarOpen = true;
+  syncSidebar();
+  $('sidebar')?.classList.add('open');
+  $('sidebarBackdrop')?.classList.add('open');
+  $('sidebar')?.setAttribute('aria-hidden', 'false');
+  $('sidebarBtn')?.setAttribute('aria-expanded', 'true');
+  document.body.classList.add('sidebar-open');
+}
+
+function closeSidebar() {
+  if (!sidebarOpen) return;
+  sidebarOpen = false;
+  $('sidebar')?.classList.remove('open');
+  $('sidebarBackdrop')?.classList.remove('open');
+  $('sidebar')?.setAttribute('aria-hidden', 'true');
+  $('sidebarBtn')?.setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('sidebar-open');
+}
 
 /* ---------- Rendering Modes, Categories, Sort, Sites ---------- */
 
@@ -1536,6 +1879,11 @@ function renderSiteToggles() {
       if (cb.checked) state.selectedSites.add(key);
       else state.selectedSites.delete(key);
       label.classList.toggle('active', cb.checked);
+      saveJson(SITES_KEY, [...state.selectedSites]);
+      if (!state.selectedSites.size) {
+        setNotice('حداقل یک فروشگاه را فعال کنید', 'error');
+        return;
+      }
       reloadCurrent();
     });
     label.innerHTML = `<span class="swatch"></span><span>${SITE_NAMES[key]}</span>`;
@@ -1550,6 +1898,28 @@ function sitesParam() {
   return [...state.selectedSites].join(',');
 }
 
+function parseProvinceLocs(raw) {
+  if (!raw) return null;
+  const locs = [];
+  for (const part of String(raw).split('|').slice(0, 8)) {
+    const bits = part.split(',');
+    if (bits.length < 2) continue;
+    const lat = Number(bits[0]);
+    const lon = Number(bits[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    locs.push({ lat, lon, label: bits.slice(2).join(',').trim() || `موقعیت (${lat.toFixed(3)}, ${lon.toFixed(3)})` });
+  }
+  return locs.length ? locs : null;
+}
+
+function provinceLocsParam() {
+  if (!state.provinceLocs?.length) return '';
+  const encoded = state.provinceLocs
+    .map((l) => `${Number(l.lat).toFixed(4)},${Number(l.lon).toFixed(4)},${l.label || ''}`)
+    .join('|');
+  return `&province=${encodeURIComponent(state.provinceLabel || '')}&locs=${encodeURIComponent(encoded)}`;
+}
+
 function feedUrl(page, fresh = false) {
   const sort = encodeURIComponent(state.sort);
   const sites = sitesParam();
@@ -1562,7 +1932,7 @@ function feedUrl(page, fresh = false) {
     return `/api/amazing?sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
   }
   if (state.mode === 'search') {
-    return `/api/search?q=${encodeURIComponent(state.query || '')}&sort=${sort}&sites=${sites}&page=${page}${freshPart}`;
+    return `/api/search?q=${encodeURIComponent(state.query || '')}&sort=${sort}&sites=${sites}&page=${page}${provinceLocsParam()}${freshPart}`;
   }
   return `/api/deals?sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
 }
@@ -1617,6 +1987,8 @@ function feedCacheKey(mode, category, query) {
     state.sort,
     [...state.selectedSites].sort().join(','),
     addrIds,
+    state.provinceLabel || '',
+    (state.provinceLocs || []).map((l) => `${Number(l.lat).toFixed(2)},${Number(l.lon).toFixed(2)}`).join(';'),
   ].join('|');
 }
 
@@ -1966,29 +2338,55 @@ async function submitBarcode(rawCode) {
 
 let lastDiagnosticsReport = '';
 
-function exportBackupJson() {
+async function exportBackupJson() {
+  let serverState = null;
+  try {
+    const res = await api('/api/backup');
+    serverState = res?.server || null;
+  } catch {
+    serverState = null;
+  }
+  const themeMode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   const payload = {
     app: 'takhfif-yab',
     version: currentAppVersion(),
     exportedAt: new Date().toISOString(),
+    settings: {
+      theme: themeMode,
+      palette: currentPalette(),
+      viewMode: state.viewMode,
+      sort: state.sort,
+      selectedSites: [...state.selectedSites],
+    },
     favorites: state.favorites,
     cart: state.cart,
     searchHistory: state.searchHistory,
     priceHistory: state.priceHistory,
-    theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+    theme: themeMode,
     viewMode: state.viewMode,
     addresses: Array.isArray(state.app?.addresses) ? state.app.addresses : [],
+    server: serverState,
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `takhfif-yab-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('فایل پشتیبان JSON ذخیره شد');
+  const jsonText = JSON.stringify(payload, null, 2);
+  const fileName = `takhfif-yab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  if (isNativeAndroid() && typeof window.TakhfifNative?.saveBackupFile === 'function') {
+    window.TakhfifNative.saveBackupFile(fileName, jsonText);
+  } else {
+    const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  showToast(
+    serverState
+      ? 'پشتیبان کامل (شامل حساب‌ها، آدرس‌ها و تنظیمات) ذخیره شد'
+      : 'پشتیبان ذخیره شد؛ اطلاعات حساب‌ها دریافت نشد',
+  );
 }
 
 async function importBackupJson(file) {
@@ -2026,28 +2424,64 @@ async function importBackupJson(file) {
       state.priceHistory = cleaned;
       saveJson(PRICE_HISTORY_KEY, state.priceHistory);
     }
-    if (Array.isArray(data.addresses)) {
-      for (const a of data.addresses.slice(0, 12)) {
-        const lat = Number(a?.lat);
-        const lon = Number(a?.lon);
-        const label = String(a?.label || '').trim().slice(0, 80);
-        if (Number.isFinite(lat) && Number.isFinite(lon) && label) {
-          await api('/api/address', { method: 'POST', body: JSON.stringify({ lat, lon, label }) }).catch(() => {});
+    // Restore the complete device/server state: accounts, tokens, addresses, active address, searchAll
+    const serverState =
+      data.server && typeof data.server === 'object'
+        ? data.server
+        : Array.isArray(data.addresses) && data.addresses.length
+          ? { addresses: data.addresses }
+          : null;
+    if (serverState) {
+      try {
+        state.app = await api('/api/backup', {
+          method: 'POST',
+          body: JSON.stringify({ app: 'takhfif-yab', state: serverState }),
+        });
+        renderAddress();
+        renderAccounts();
+      } catch {
+        // Fallback for older servers: add addresses one by one
+        if (Array.isArray(data.addresses)) {
+          for (const a of data.addresses.slice(0, 12)) {
+            const lat = Number(a?.lat);
+            const lon = Number(a?.lon);
+            const label = String(a?.label || '').trim().slice(0, 80);
+            if (Number.isFinite(lat) && Number.isFinite(lon) && label) {
+              await api('/api/address', { method: 'POST', body: JSON.stringify({ lat, lon, label }) }).catch(() => {});
+            }
+          }
+          state.app = await api('/api/state').catch(() => state.app);
+          renderAddress();
         }
+        showToast('بازیابی حساب‌ها ممکن نشد؛ آدرس‌ها و تنظیمات بازیابی شد');
       }
-      state.app = await api('/api/state').catch(() => state.app);
-      renderAddress();
     }
-    if (data.theme === 'dark' || data.theme === 'light') {
-      saveJson(THEME_KEY, data.theme);
-      applyTheme(data.theme === 'dark');
+    const settings = data.settings && typeof data.settings === 'object' ? data.settings : {};
+    const theme = settings.theme || data.theme;
+    if (theme === 'dark' || theme === 'light') {
+      setThemeMode(theme === 'dark');
     }
-    if (data.viewMode === 'list' || data.viewMode === 'grid') {
-      applyViewMode(data.viewMode);
+    if (settings.palette) {
+      applyPalette(settings.palette);
+    }
+    if (Array.isArray(settings.selectedSites)) {
+      const valid = settings.selectedSites.filter((s) => SITE_KEYS.includes(s));
+      state.selectedSites = new Set(valid);
+      saveJson(SITES_KEY, [...state.selectedSites]);
+      renderSiteToggles();
+    }
+    if (typeof settings.sort === 'string' && SORT_OPTIONS.some((o) => o.value === settings.sort)) {
+      state.sort = settings.sort;
+      renderSortChips();
+    }
+    const viewMode = settings.viewMode || data.viewMode;
+    if (VIEW_MODES.includes(viewMode)) {
+      applyViewMode(viewMode);
     }
     updateCounts();
     syncFavButtons();
-    showToast('پشتیبان با موفقیت بازیابی شد');
+    reloadCurrent();
+    showToast('پشتیبان کامل با موفقیت بازیابی شد');
   } catch (err) {
     showToast(err?.message || 'خطا در بازیابی فایل پشتیبان');
   }
@@ -2256,7 +2690,7 @@ async function handleBarcodePhoto(file) {
   }
 }
 
-async function startLoad({ mode, category = null, query = '', fresh = false }) {
+async function startLoad({ mode, category = null, query = '', fresh = false, provinceLocs = null, provinceLabel = '' }) {
   if (!state.app?.address) {
     openModal('addressModal');
     return;
@@ -2274,6 +2708,9 @@ async function startLoad({ mode, category = null, query = '', fresh = false }) {
   state.mode = mode;
   state.category = category;
   state.query = query;
+  state.provinceLocs = mode === 'search' && Array.isArray(provinceLocs) && provinceLocs.length ? provinceLocs : null;
+  state.provinceLabel = state.provinceLocs ? String(provinceLabel || '') : '';
+  $('storeFilterBar')?.classList.add('hidden');
   renderCategories();
   syncBottomNav();
   setNotice('');
@@ -2356,7 +2793,15 @@ function reloadCurrent(fresh = false) {
   if (state.mode === 'stores') return loadStores(fresh);
   if (state.mode === 'category' && state.category) return startLoad({ mode: 'category', category: state.category, query: state.query, fresh });
   if (state.mode === 'amazing') return startLoad({ mode: 'amazing', query: state.query, fresh });
-  if (state.mode === 'search' && (state.query || '').length >= 2) return startLoad({ mode: 'search', query: state.query, fresh });
+  if (state.mode === 'search' && (state.query || '').length >= 2) {
+    return startLoad({
+      mode: 'search',
+      query: state.query,
+      fresh,
+      provinceLocs: state.provinceLocs,
+      provinceLabel: state.provinceLabel,
+    });
+  }
   return startLoad({ mode: 'deals', query: state.query, fresh });
 }
 
@@ -2428,6 +2873,8 @@ async function loadStores(fresh = false) {
   syncBottomNav();
   setNotice('');
   setCacheChip('');
+  $('storeFilterBar')?.classList.remove('hidden');
+  syncStoreFilterUI();
   $('metaRow').hidden = true;
   showSkeletons(4);
   updateSentinel();
@@ -2457,10 +2904,48 @@ function preferredStoreAddress(store) {
   return openLoc?.addressId || state.app?.address?.id || '';
 }
 
+function normalizeStoreQuery(s) {
+  return String(s || '')
+    .replace(/[يئ]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .trim()
+    .toLowerCase();
+}
+
+function syncStoreFilterUI() {
+  const bar = $('storeFilterBar');
+  if (bar) bar.classList.toggle('hidden', state.mode !== 'stores');
+  const input = $('storeFilterInput');
+  if (input && document.activeElement !== input && input.value !== state.storeFilterText) {
+    input.value = state.storeFilterText;
+  }
+  const openChip = $('storeOpenOnlyChip');
+  if (openChip) {
+    openChip.classList.toggle('active', !!state.storeOpenOnly);
+    openChip.setAttribute('aria-pressed', state.storeOpenOnly ? 'true' : 'false');
+  }
+}
+
+function storeMatchesFilters(store) {
+  const scopedLocs = (store.locations || []).filter((l) => state.storeFilter === 'all' || l.addressId === state.storeFilter);
+  if (state.storeFilter !== 'all' && !scopedLocs.length) return false;
+  if (state.filters.freeDeliveryOnly && !scopedLocs.some((l) => l.deliveryFee === 0)) return false;
+  if (state.storeOpenOnly && !scopedLocs.some((l) => l.open !== false)) return false;
+  const q = normalizeStoreQuery(state.storeFilterText);
+  if (q) {
+    const hay = normalizeStoreQuery(
+      [store.title, store.subtitle, store.siteName, SITE_NAMES[store.site] || '', ...(store.labels || [])].join(' '),
+    );
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
 function renderStores(data, opts = {}) {
   const box = $('results');
   box.innerHTML = '';
   state.storeData = data;
+  syncStoreFilterUI();
   state.feedTitle = data.title || 'فروشگاه‌های منطقه شما';
   state.updatedAt = data.updatedAt;
   state.multiAddress = (data.addresses?.length || 0) > 1;
@@ -2499,15 +2984,21 @@ function renderStores(data, opts = {}) {
     box.appendChild(chips);
   }
 
-  const stores = (data.stores || []).filter((store) => {
-    if (state.storeFilter === 'all') return true;
-    return (store.locations || []).some((l) => l.addressId === state.storeFilter);
-  });
+  const stores = (data.stores || []).filter(storeMatchesFilters);
 
   if (!stores.length) {
+    const hasFilters =
+      state.storeFilter !== 'all' ||
+      state.filters.freeDeliveryOnly ||
+      state.storeOpenOnly ||
+      !!normalizeStoreQuery(state.storeFilterText);
     box.insertAdjacentHTML(
       'beforeend',
-      `<div class="empty"><b>فروشگاهی پیدا نشد</b>در این منطقه فروشگاهی از فروشگاه‌های انتخاب‌شده پیدا نشد.</div>`,
+      `<div class="empty"><b>فروشگاهی پیدا نشد</b>${
+        hasFilters
+          ? 'با این فیلترها فروشگاهی پیدا نشد؛ فیلترها را تغییر دهید.'
+          : 'در این منطقه فروشگاهی از فروشگاه‌های انتخاب‌شده پیدا نشد.'
+      }</div>`,
     );
     updateMeta();
     updateSentinel();
@@ -2530,7 +3021,7 @@ function renderStoreCard(store, addresses) {
   head.className = 'store-card-head';
   const avatar = document.createElement('div');
   avatar.className = 'store-avatar';
-  const imgUrl = safeUrl(store.image);
+  const imgUrl = optimizeImageUrl(store.image);
   if (imgUrl) {
     const img = document.createElement('img');
     img.loading = 'lazy';
@@ -2767,7 +3258,7 @@ function renderStoreProducts(v) {
     row.className = 'store-product';
     const thumb = document.createElement('div');
     thumb.className = 'store-product-thumb';
-    const imgUrl = safeUrl(o.image);
+    const imgUrl = optimizeImageUrl(o.image);
     if (imgUrl) {
       const img = document.createElement('img');
       img.loading = 'lazy';
@@ -2823,7 +3314,7 @@ function renderCard(group) {
   // Thumbnail
   const thumb = document.createElement('div');
   thumb.className = 'thumb';
-  const imgSrc = safeUrl(group.image || best.image);
+  const imgSrc = optimizeImageUrl(group.image || best.image);
   if (imgSrc) {
     const img = document.createElement('img');
     img.loading = 'lazy';
@@ -2926,6 +3417,21 @@ function renderCard(group) {
     }
   `;
   body.appendChild(priceBlock);
+
+  // Per-product province-wide search to find the cheapest store across the province
+  const provInfo = currentProvinceInfo();
+  if (provInfo.province) {
+    const provBtn = document.createElement('button');
+    provBtn.type = 'button';
+    provBtn.className = 'province-search-btn';
+    provBtn.innerHTML = `${icon('map', 13)}<span>ارزان‌ترین در استان ${escapeHtml(provInfo.province)}</span>`;
+    provBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      startProvinceSearch(group.title);
+    });
+    body.appendChild(provBtn);
+  }
 
   const item = itemFromGroup(group);
   const footer = document.createElement('div');
@@ -3051,6 +3557,11 @@ function applyFilters() {
   }
   const invalidRange = f.minPrice !== null && f.maxPrice !== null && f.minPrice > f.maxPrice;
   $('priceFilterError')?.classList.toggle('hidden', !invalidRange);
+
+  if (state.mode === 'stores') {
+    if (state.storeData) renderStores(state.storeData, { fromCache: true });
+    return;
+  }
 
   let visible = 0;
   document.querySelectorAll('#results .card').forEach((card) => {
@@ -3301,23 +3812,115 @@ function setupInfiniteScroll() {
 
 /* ---------- Theme & View Mode ---------- */
 
+function currentPalette() {
+  const id = document.documentElement.dataset.palette || 'red';
+  return THEME_PALETTES.some((p) => p.id === id) ? id : 'red';
+}
+
+function setThemeMode(dark) {
+  try {
+    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
+  } catch {
+    /* ignore */
+  }
+  applyTheme(dark);
+}
+
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : '';
   const iconSlot = $('themeIcon');
   if (iconSlot) iconSlot.innerHTML = icon(dark ? 'sun' : 'moon', 19);
+  const palette = THEME_PALETTES.find((p) => p.id === currentPalette()) || THEME_PALETTES[0];
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', dark ? '#141b29' : '#e23744');
+  if (metaTheme) metaTheme.setAttribute('content', dark ? '#141b29' : palette.color);
   if (isNativeAndroid() && typeof window.TakhfifNative?.setThemeColor === 'function') {
     window.TakhfifNative.setThemeColor(dark ? '#141b29' : '#ffffff', dark);
   }
+  syncAppearanceControls();
+}
+
+function applyPalette(name) {
+  const id = THEME_PALETTES.some((p) => p.id === name) ? name : 'red';
+  if (id === 'red') delete document.documentElement.dataset.palette;
+  else document.documentElement.dataset.palette = id;
+  try {
+    localStorage.setItem(PALETTE_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  applyTheme(document.documentElement.dataset.theme === 'dark');
 }
 
 function applyViewMode(mode) {
-  state.viewMode = mode === 'list' ? 'list' : 'grid';
-  $('results').classList.toggle('list-view', state.viewMode === 'list');
+  state.viewMode = VIEW_MODES.includes(mode) ? mode : 'grid';
+  const box = $('results');
+  if (box) {
+    box.classList.toggle('list-view', state.viewMode === 'list');
+    box.classList.toggle('compact-view', state.viewMode === 'compact');
+    box.classList.toggle('showcase-view', state.viewMode === 'showcase');
+  }
+  const idx = VIEW_MODES.indexOf(state.viewMode);
+  const next = VIEW_MODES[(idx + 1) % VIEW_MODES.length];
   const iconSlot = $('viewToggleIcon');
-  if (iconSlot) iconSlot.innerHTML = icon(state.viewMode === 'list' ? 'grid' : 'list', 18);
+  if (iconSlot) iconSlot.innerHTML = icon(next, 18);
+  const toggleBtn = $('viewToggleBtn');
+  if (toggleBtn) {
+    const label = VIEW_MODE_LABELS[state.viewMode];
+    toggleBtn.title = `حالت نمایش: ${label} — برای حالت بعدی بزنید`;
+    toggleBtn.setAttribute('aria-label', `حالت نمایش کارت‌ها: ${label}. تغییر به حالت بعدی`);
+  }
   saveJson(VIEW_KEY, state.viewMode);
+  syncAppearanceControls();
+}
+
+function syncAppearanceControls() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.querySelectorAll('[data-theme-mode]').forEach((btn) => {
+    const active = (btn.dataset.themeMode === 'dark') === dark;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const paletteId = currentPalette();
+  document.querySelectorAll('.palette-btn').forEach((btn) => {
+    const active = btn.dataset.palette === paletteId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+    const active = btn.dataset.viewMode === state.viewMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function renderAppearanceControls() {
+  const paletteBox = $('paletteSwatches');
+  if (paletteBox) {
+    paletteBox.innerHTML = '';
+    for (const palette of THEME_PALETTES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'palette-btn';
+      btn.dataset.palette = palette.id;
+      btn.innerHTML = `<span class="palette-dot" style="background:${palette.color}"></span><span>${escapeHtml(palette.name)}</span>`;
+      btn.addEventListener('click', () => applyPalette(palette.id));
+      paletteBox.appendChild(btn);
+    }
+  }
+  const viewBox = $('viewModeOptions');
+  if (viewBox) {
+    viewBox.innerHTML = '';
+    for (const mode of VIEW_MODES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'view-mode-btn';
+      btn.dataset.viewMode = mode;
+      btn.innerHTML = `${icon(mode, 16)}<span>${escapeHtml(VIEW_MODE_LABELS[mode])}</span>`;
+      btn.addEventListener('click', () => applyViewMode(mode));
+      viewBox.appendChild(btn);
+    }
+  }
+  syncAppearanceControls();
 }
 
 /* ---------- Pull to Refresh (Mobile) ---------- */
@@ -3346,13 +3949,32 @@ function setupPullToRefresh() {
 
 async function init() {
   hydrateStaticIcons();
+  try {
+    const savedPalette = localStorage.getItem(PALETTE_KEY);
+    if (savedPalette && THEME_PALETTES.some((p) => p.id === savedPalette) && savedPalette !== 'red') {
+      document.documentElement.dataset.palette = savedPalette;
+    }
+  } catch {
+    /* ignore */
+  }
   applyTheme(document.documentElement.dataset.theme === 'dark');
+
+  // Restore the user's market selection (disabled markets stay disabled after reopening)
+  try {
+    const savedSites = loadJson(SITES_KEY, null);
+    if (Array.isArray(savedSites)) {
+      state.selectedSites = new Set(savedSites.filter((s) => SITE_KEYS.includes(s)));
+    }
+  } catch {
+    /* ignore */
+  }
 
   state.favorites = loadJson(FAV_KEY, []);
   state.cart = loadJson(CART_KEY, []);
   state.searchHistory = loadJson(HISTORY_KEY, []);
   state.priceHistory = loadJson(PRICE_HISTORY_KEY, {});
   applyViewMode(loadJson(VIEW_KEY, 'grid'));
+  renderAppearanceControls();
   updateCounts();
   renderSearchHistory();
 
@@ -3362,13 +3984,43 @@ async function init() {
   });
 
   $('themeBtn').addEventListener('click', () => {
-    const dark = document.documentElement.dataset.theme !== 'dark';
-    applyTheme(dark);
-    try {
-      localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    } catch {
-      /* ignore */
-    }
+    setThemeMode(document.documentElement.dataset.theme !== 'dark');
+  });
+  document.querySelectorAll('[data-theme-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => setThemeMode(btn.dataset.themeMode === 'dark'));
+  });
+
+  // Side drawer
+  $('sidebarBtn')?.addEventListener('click', openSidebar);
+  $('sidebarCloseBtn')?.addEventListener('click', closeSidebar);
+  $('sidebarBackdrop')?.addEventListener('click', closeSidebar);
+  $('sidebarAddressBtn')?.addEventListener('click', () => {
+    closeSidebar();
+    openModal('addressModal');
+  });
+  $('sidebarThemeBtn')?.addEventListener('click', () => {
+    setThemeMode(document.documentElement.dataset.theme !== 'dark');
+    syncSidebar();
+  });
+  document.querySelectorAll('#sidebar [data-sidebar-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.sidebarAction;
+      closeSidebar();
+      if (action === 'deals') loadDeals();
+      else if (action === 'amazing') loadAmazing();
+      else if (action === 'stores') loadStores();
+      else if (action === 'search') {
+        $('searchInput')?.focus();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (action === 'favorites') {
+        renderFavorites();
+        openModal('favModal');
+      } else if (action === 'cart') {
+        renderCart();
+        openModal('cartModal');
+      } else if (action === 'addresses') openModal('addressModal');
+      else if (action === 'accounts') openModal('accountsModal');
+    });
   });
 
   $('toastUndoBtn').addEventListener('click', () => {
@@ -3420,7 +4072,19 @@ async function init() {
 
   // Toolbar controls
   $('filterOpenBtn').addEventListener('click', () => openModal('filterModal'));
-  $('viewToggleBtn').addEventListener('click', () => applyViewMode(state.viewMode === 'list' ? 'grid' : 'list'));
+  $('viewToggleBtn').addEventListener('click', () => {
+    const idx = VIEW_MODES.indexOf(state.viewMode);
+    applyViewMode(VIEW_MODES[(idx + 1) % VIEW_MODES.length]);
+  });
+  $('storeFilterInput')?.addEventListener('input', (e) => {
+    state.storeFilterText = e.target.value;
+    if (state.mode === 'stores' && state.storeData) renderStores(state.storeData, { fromCache: true });
+  });
+  $('storeOpenOnlyChip')?.addEventListener('click', () => {
+    state.storeOpenOnly = !state.storeOpenOnly;
+    syncStoreFilterUI();
+    if (state.mode === 'stores' && state.storeData) renderStores(state.storeData, { fromCache: true });
+  });
   $('shareBtn').addEventListener('click', shareCurrent);
   $('refreshBtn').addEventListener('click', () => {
     showToast('در حال به‌روزرسانی…');
@@ -3669,17 +4333,24 @@ async function init() {
     const valid = sitesParamRaw.split(',').filter((s) => SITE_KEYS.includes(s));
     if (valid.length) {
       state.selectedSites = new Set(valid);
+      saveJson(SITES_KEY, valid);
       renderSiteToggles();
     }
   }
   const modeParam = params.get('mode');
   const q = (params.get('q') || '').trim();
   const catId = params.get('cat');
+  const provinceParam = (params.get('province') || '').trim();
+  const provinceLocs = provinceParam ? parseProvinceLocs(params.get('locs') || '') : null;
   const cats = state.app?.categories?.length ? state.app.categories : FALLBACK_CATEGORIES;
   if (q.length >= 2) {
     searchInput.value = q;
     clearBtn.classList.remove('hidden');
-    if (modeParam === 'amazing') await loadAmazing(q);
+    if (provinceLocs) {
+      state.sort = 'price';
+      renderSortChips();
+      await startLoad({ mode: 'search', query: q, provinceLocs, provinceLabel: provinceParam });
+    } else if (modeParam === 'amazing') await loadAmazing(q);
     else await doSearch(q);
   } else if (modeParam === 'amazing') {
     await loadAmazing();

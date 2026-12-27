@@ -5,6 +5,65 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 import { getState, getDeviceId, updateState, publicState } from './lib/state.js';
+
+function normalizeBackupState(raw, current = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const cleanAddr = (a) => {
+    if (!a || typeof a !== 'object') return null;
+    const lat = Number(a.lat);
+    const lon = Number(a.lon);
+    const label = String(a.label || '').trim().slice(0, 100);
+    if (!label || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return { id: String(a.id || randomUUID()).slice(0, 80), label, lat, lon };
+  };
+  let addresses = Array.isArray(src.addresses) ? src.addresses.map(cleanAddr).filter(Boolean).slice(0, 20) : [];
+  const active = cleanAddr(src.address) || addresses[0];
+  const seen = new Set();
+  addresses = addresses.filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
+  if (active) {
+    const id = active.id;
+    const stored = addresses.find((a) => a.id === id) || addresses.find((a) => a.label === active.label && a.lat === active.lat && a.lon === active.lon);
+    if (stored) Object.assign(stored, { label: active.label, lat: active.lat, lon: active.lon });
+    else addresses.push(active);
+  }
+  const activeStored = active ? addresses.find((a) => a.id === active.id) || addresses.find((a) => a.label === active.label && a.lat === active.lat && a.lon === active.lon) || addresses[0] : addresses[0];
+  const account = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const has = (k) => Object.prototype.hasOwnProperty.call(src, k);
+  const deviceIds = src.deviceIds && typeof src.deviceIds === 'object' ? src.deviceIds : {};
+  const currentDevices = current.deviceIds && typeof current.deviceIds === 'object' ? current.deviceIds : {};
+  const keepString = (v, fallback) => (typeof v === 'string' && v ? v : typeof fallback === 'string' && fallback ? fallback : randomUUID());
+  return {
+    address: activeStored || undefined,
+    addresses,
+    searchAll: src.searchAll !== false,
+    deviceIds: {
+      okala: keepString(deviceIds.okala, currentDevices.okala),
+      snapp: keepString(deviceIds.snapp, currentDevices.snapp),
+    },
+    // Backups from older versions have no account keys: keep the current sessions.
+    okala: has('okala') ? account(src.okala) : account(current.okala),
+    jet: has('jet') ? account(src.jet) : account(current.jet),
+    snapp: has('snapp') ? account(src.snapp) : account(current.snapp),
+    basalam: has('basalam') ? account(src.basalam) : account(current.basalam),
+  };
+}
+
+/** Parse explicit search locations sent by the province-wide search: lat,lon,label|lat,lon,label */
+function parseLocsParam(url) {
+  const raw = url.searchParams.get('locs');
+  if (!raw) return null;
+  const locs = [];
+  for (const part of String(raw).split('|').slice(0, 8)) {
+    const bits = part.split(',');
+    if (bits.length < 2) continue;
+    const lat = Number(bits[0]);
+    const lon = Number(bits[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    const label = bits.slice(2).join(',').trim().slice(0, 90) || `موقعیت (${lat.toFixed(3)}, ${lon.toFixed(3)})`;
+    locs.push({ id: `province-${locs.length}`, label, lat, lon });
+  }
+  return locs.length ? locs : null;
+}
 import { HttpError, rawFetch } from './lib/http.js';
 import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
 import { groupOffers, sortGroups, dedupeOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
@@ -465,18 +524,49 @@ async function handleApi(req, res, url) {
   if (route === 'GET /api/search') {
     const q = String(url.searchParams.get('q') || '').trim();
     if (q.length < 2) throw new HttpError('نام کالا را وارد کنید (حداقل ۲ حرف)', 400);
-    const locs = searchLocations();
+    const locs = parseLocsParam(url) || searchLocations();
+    const province = String(url.searchParams.get('province') || '').trim().slice(0, 40);
     const sort = url.searchParams.get('sort') || 'discount';
     const siteKeys = selectedSites(url.searchParams.get('sites'));
     const page = pageParam(url);
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `search:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const flat = url.searchParams.get('flat') === '1';
+    const key = `search:${q}:${province}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${flat ? ':flat' : ''}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
     const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', q, locs, page);
-    const data = buildResponse({ title: `نتیجه جستجو برای «${q}»`, mode: 'search', offers, sort, errors, notes, locs, page, hasMore });
+    const title = province
+      ? `ارزان‌ترین‌های استان ${province} برای «${q}»`
+      : `نتیجه جستجو برای «${q}»`;
+    const data = buildResponse({ title, mode: 'search', offers, sort, errors, notes, locs, page, hasMore });
+    if (flat) {
+      data.offers = [...offers]
+        .sort((a, b) => a.final - b.final || (b.discountPct || 0) - (a.discountPct || 0))
+        .slice(0, 80);
+    }
     cacheSet(key, data);
     return sendJson(res, 200, data);
+  }
+
+  if (route === 'GET /api/backup') {
+    return sendJson(res, 200, {
+      app: 'takhfif-yab',
+      exportedAt: new Date().toISOString(),
+      server: getState(),
+    });
+  }
+
+  if (route === 'POST /api/backup') {
+    const body = await readBody(req);
+    if (!body || typeof body !== 'object' || (body.app && body.app !== 'takhfif-yab')) {
+      throw new HttpError('فایل پشتیبان معتبر نیست', 400);
+    }
+    const source = body.state && typeof body.state === 'object' ? body.state : body.server && typeof body.server === 'object' ? body.server : body;
+    const next = normalizeBackupState(source, getState());
+    if (!next.addresses.length) throw new HttpError('فایل پشتیبان آدرس معتبری ندارد', 400);
+    updateState(next);
+    cache.clear();
+    return sendJson(res, 200, publicState());
   }
 
   if (route === 'GET /api/category') {
@@ -572,7 +662,7 @@ async function handleApi(req, res, url) {
       const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.7',
+          'User-Agent': 'takhfif-yab/2.8',
         },
         signal: controller.signal,
       });
@@ -684,7 +774,7 @@ async function handleApi(req, res, url) {
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
       const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
-        headers: { 'User-Agent': 'takhfif-yab/2.7 (amin.aghazadeh0098@gmail.com)' },
+        headers: { 'User-Agent': 'takhfif-yab/2.8 (amin.aghazadeh0098@gmail.com)' },
         signal: controller.signal,
       });
       if (!offRes.ok) {

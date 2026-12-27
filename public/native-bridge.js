@@ -154,6 +154,64 @@ function maskMobile(m) {
   return `${m.slice(0, 4)}***${m.slice(-4)}`;
 }
 
+/** Parse province-wide search locations: lat,lon,label|lat,lon,label */
+function parseLocsParam(url) {
+  const raw = url.searchParams.get('locs');
+  if (!raw) return null;
+  const locs = [];
+  for (const part of String(raw).split('|').slice(0, 8)) {
+    const bits = part.split(',');
+    if (bits.length < 2) continue;
+    const lat = Number(bits[0]);
+    const lon = Number(bits[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    const label = bits.slice(2).join(',').trim().slice(0, 90) || `موقعیت (${lat.toFixed(3)}, ${lon.toFixed(3)})`;
+    locs.push({ id: `province-${locs.length}`, label, lat, lon });
+  }
+  return locs.length ? locs : null;
+}
+
+function applyBackupState(s, raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const cleanAddr = (a) => {
+    if (!a || typeof a !== 'object') return null;
+    const lat = Number(a.lat);
+    const lon = Number(a.lon);
+    const label = String(a.label || '').trim().slice(0, 100);
+    if (!label || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    return { id: String(a.id || makeUuid()).slice(0, 80), label, lat, lon };
+  };
+  let addresses = Array.isArray(src.addresses) ? src.addresses.map(cleanAddr).filter(Boolean).slice(0, 20) : [];
+  const seen = new Set();
+  addresses = addresses.filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)));
+  const active = cleanAddr(src.address) || addresses[0];
+  if (active) {
+    const stored = addresses.find((a) => a.id === active.id) || addresses.find((a) => a.label === active.label && a.lat === active.lat && a.lon === active.lon);
+    if (stored) Object.assign(stored, { label: active.label, lat: active.lat, lon: active.lon });
+    else addresses.push(active);
+  }
+  const activeStored = active
+    ? addresses.find((a) => a.id === active.id) || addresses.find((a) => a.label === active.label && a.lat === active.lat && a.lon === active.lon) || addresses[0]
+    : addresses[0];
+  if (!activeStored) return false;
+  const account = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  const has = (k) => Object.prototype.hasOwnProperty.call(src, k);
+  const deviceIds = src.deviceIds && typeof src.deviceIds === 'object' ? src.deviceIds : {};
+  s.address = activeStored;
+  s.addresses = addresses;
+  s.searchAll = src.searchAll !== false;
+  s.deviceIds = {
+    okala: typeof deviceIds.okala === 'string' && deviceIds.okala ? deviceIds.okala : s.deviceIds?.okala || makeUuid(),
+    snapp: typeof deviceIds.snapp === 'string' && deviceIds.snapp ? deviceIds.snapp : s.deviceIds?.snapp || makeUuid(),
+  };
+  // Backups from older versions have no account keys: keep the current sessions.
+  s.okala = has('okala') ? account(src.okala) : account(s.okala);
+  s.jet = has('jet') ? account(src.jet) : account(s.jet);
+  s.snapp = has('snapp') ? account(src.snapp) : account(s.snapp);
+  s.basalam = has('basalam') ? account(src.basalam) : account(s.basalam);
+  return true;
+}
+
 function toPublic(s) {
   return {
     address: s.address,
@@ -213,6 +271,19 @@ export async function nativeApi(path, options = {}) {
   const s = loadLocalState();
 
   if (route === 'GET /api/state') return toPublic(s);
+
+  if (route === 'GET /api/backup') {
+    return { app: 'takhfif-yab', exportedAt: new Date().toISOString(), server: s };
+  }
+
+  if (route === 'POST /api/backup') {
+    if (!body || typeof body !== 'object' || (body.app && body.app !== 'takhfif-yab')) throw new Error('فایل پشتیبان معتبر نیست');
+    const source = body.state && typeof body.state === 'object' ? body.state : body.server && typeof body.server === 'object' ? body.server : body;
+    if (!applyBackupState(s, source)) throw new Error('فایل پشتیبان آدرس معتبری ندارد');
+    saveLocalState(s);
+    localCache.clear();
+    return toPublic(s);
+  }
 
   const { agg, geo, sug, adapters, storesMod } = await loadModules();
 
@@ -323,7 +394,7 @@ export async function nativeApi(path, options = {}) {
       const ghRes = await globalThis.__takhfifFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.7',
+          'User-Agent': 'takhfif-yab/2.8',
         },
       });
       if (ghRes.status === 404) {
@@ -425,7 +496,7 @@ export async function nativeApi(path, options = {}) {
     try {
       const offRes = await globalThis.__takhfifFetch(
         `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`,
-        { headers: { 'User-Agent': 'takhfif-yab/2.7 (amin.aghazadeh0098@gmail.com)' } },
+        { headers: { 'User-Agent': 'takhfif-yab/2.8 (amin.aghazadeh0098@gmail.com)' } },
       );
       if (!offRes.ok) return { found: false, barcode: code, query: code };
       const data = await offRes.json();
@@ -447,7 +518,7 @@ export async function nativeApi(path, options = {}) {
     }
   }
 
-  const locs = s.searchAll !== false && s.addresses.length > 1 ? s.addresses : [s.address];
+  const locs = parseLocsParam(url) || (s.searchAll !== false && s.addresses.length > 1 ? s.addresses : [s.address]);
   const siteKeys = String(url.searchParams.get('sites') || Object.keys(adapters).join(','))
     .split(',')
     .map((k) => k.trim())
@@ -537,7 +608,8 @@ export async function nativeApi(path, options = {}) {
     adapterMode = 'search';
     query = String(url.searchParams.get('q') || '').trim();
     if (query.length < 2) throw new Error('نام کالا را وارد کنید (حداقل ۲ حرف)');
-    title = `نتیجه جستجو برای «${query}»`;
+    const province = String(url.searchParams.get('province') || '').trim().slice(0, 40);
+    title = province ? `ارزان‌ترین‌های استان ${province} برای «${query}»` : `نتیجه جستجو برای «${query}»`;
   } else if (route === 'GET /api/category') {
     const cat = CATEGORIES.find((c) => c.id === url.searchParams.get('id'));
     if (!cat) throw new Error('دسته‌بندی پیدا نشد');
@@ -631,6 +703,11 @@ export async function nativeApi(path, options = {}) {
     notes,
     updatedAt: new Date().toISOString(),
   };
+  if (mode === 'search' && url.searchParams.get('flat') === '1') {
+    payload.offers = [...finalOffers]
+      .sort((a, b) => a.final - b.final || (b.discountPct || 0) - (a.discountPct || 0))
+      .slice(0, 80);
+  }
   localCache.set(cacheKey, { at: Date.now(), value: payload });
   return payload;
 }
