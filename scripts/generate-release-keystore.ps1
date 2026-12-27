@@ -8,13 +8,36 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not (Get-Command keytool -ErrorAction SilentlyContinue)) {
-  Write-Host "Error: keytool was not found." -ForegroundColor Red
-  Write-Host "Install JDK 17+ (for example Eclipse Temurin 17) and reopen PowerShell."
-  Write-Host "If you use Android Studio, keytool is in its bundled JBR:"
-  Write-Host '  C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe'
+$keytool = $null
+if (Get-Command keytool -ErrorAction SilentlyContinue) {
+  $keytool = "keytool"
+} else {
+  # Search for a bundled keytool so no separate JDK install is needed.
+  $candidates = @()
+  if ($env:ANDROID_HOME) { $candidates += (Join-Path $env:ANDROID_HOME 'jbr\bin\keytool.exe') }
+  if ($env:JAVA_HOME) { $candidates += (Join-Path $env:JAVA_HOME 'bin\keytool.exe') }
+  $candidates += @(
+    'C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe',
+    'C:\Program Files (x86)\Android\Android Studio\jbr\bin\keytool.exe',
+    (Join-Path $env:LOCALAPPDATA 'Programs\Android Studio\jbr\bin\keytool.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Android Studio\jre\bin\keytool.exe'),
+    (Join-Path ${env:ProgramFiles} 'Eclipse Adoptium\jdk-17\bin\keytool.exe'),
+    (Join-Path ${env:ProgramFiles} 'Java\jdk-17\bin\keytool.exe'),
+    (Join-Path ${env:ProgramFiles} 'Microsoft\jdk-17\bin\keytool.exe')
+  )
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path $c)) { $keytool = $c; break }
+  }
+}
+
+if (-not $keytool) {
+  Write-Host "Error: keytool was not found on this computer." -ForegroundColor Red
+  Write-Host "If you have Android Studio, open it once and run this script again (it uses Android Studio's own keytool)."
+  Write-Host "If you do not have any Java tool, do not install one: use the GitHub workflow instead:"
+  Write-Host "  Actions -> 'Generate release keystore (one time)' (see README.md)."
   exit 1
 }
+Write-Host "Using keytool: $keytool"
 
 if (Test-Path $OutFile) {
   Write-Host "Error: $OutFile already exists. Remove it or pass another filename." -ForegroundColor Red
@@ -25,7 +48,7 @@ Write-Host "Creating permanent release keystore: $OutFile (alias: $Alias)"
 Write-Host "Keytool asks for a store password, then a key password. Press Enter at the key password prompt to reuse the store password."
 Write-Host ""
 
-& keytool -genkeypair -v -keystore $OutFile -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias $Alias
+& $keytool -genkeypair -v -keystore $OutFile -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias $Alias
 if ($LASTEXITCODE -ne 0) {
   Write-Host "Error: keytool failed with exit code $LASTEXITCODE." -ForegroundColor Red
   exit $LASTEXITCODE

@@ -109,7 +109,21 @@
 
 **چرا آپدیت نصب نمی‌شود؟** اگر APKهای هر بیلد با کلید موقت Debug ساخته شوند، هر بار کلید امضا عوض می‌شود و اندروید اجازه نمی‌دهد نسخه جدید روی نسخه قبلی نصب شود؛ پس باید برنامه را حذف کنید. راه‌حل قطعی این است که یک کلید ثابت بسازید و یک بار ۴ Secret زیر را در **Settings → Secrets and variables → Actions** مخزن ثبت کنید. از این پس همهٔ بیلدها با همان کلید امضا می‌شوند و آپدیت‌ها مستقیم روی نسخه قبلی نصب می‌شوند و اطلاعات کاربر حفظ می‌شود. اگر این Secretها تنظیم نشده باشند، گردش‌کار به‌جای ساخت APK با کلید موقت، با خطای روشن متوقف می‌شود.
 
-**در ویندوز (PowerShell):**
+**روش ۱ — بدون نصب هیچ برنامه‌ای (فقط با مرورگر و GitHub):**
+
+اگر `keytool` یا JDK روی ویندوز ندارید و نمی‌توانید نصب کنید، از گردش‌کار آمادهٔ مخزن استفاده کنید. کلید روی سرور GitHub ساخته می‌شود و مستقیم در Secretهای مخزن ذخیره می‌شود؛ نه در لاگ نمایش داده می‌شود و نه فایل آن جایی آپلود می‌شود.
+
+1. در GitHub یک **Fine-grained Personal Access Token** بسازید: `Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token`. در بخش Repository access فقط مخزن `takhfifyab` را انتخاب کنید و در Repository permissions فقط **Secrets: Read and write** را بدهید (Metadata خودکار خواندنی می‌شود).
+2. در مخزن: `Settings → Secrets and variables → Actions → New repository secret`، نام `SECRETS_ADMIN_TOKEN` و مقدار آن توکن را ذخیره کنید.
+3. در تب **Actions** گردش‌کار **«Generate release keystore (one time)»** را اجرا کنید و در فیلد confirm عبارت `GENERATE` را بنویسید.
+4. پس از موفقیت، گردش‌کار هر ۴ Secret امضا را می‌سازد. سپس Secret `SECRETS_ADMIN_TOKEN` را حذف کنید و توکن را در GitHub باطل (Revoke) کنید.
+5. یک بار گردش‌کار **«Build & Release Android APK»** را اجرا کنید.
+
+> این گردش‌کار فقط یک بار اجرا می‌شود؛ اگر Secret امضا از قبل وجود داشته باشد، برای حفظ آپدیت‌های نسخه‌های نصب‌شده متوقف می‌شود. کلید فقط داخل Secretهای GitHub می‌ماند و قابل دانلود نیست؛ اگر روزی Secretها پاک شوند، ساخت کلید جدید یعنی کاربران باید برنامه را حذف و دوباره نصب کنند.
+
+**روش ۲ — روی ویندوز با Android Studio نصب‌شده (PowerShell):**
+
+اسکریپت به‌طور خودکار `keytool` همراه Android Studio یا JDK نصب‌شده را پیدا می‌کند.
 
 ```powershell
 # ۱) ساخت کلید ثابت (فقط یک بار؛ رمزها را موقع اجرا وارد کنید)
@@ -119,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\generate-release-keystore.ps1
 Get-Content .\keystore-base64.txt -Raw | Set-Clipboard
 ```
 
-**در لینوکس / مک / Git Bash:**
+**روش ۳ — در لینوکس / مک / Git Bash:**
 
 ```bash
 # ۱) ساخت کلید ثابت (فقط یک بار — هرگز فایل .jks را در Git قرار ندهید)
@@ -136,15 +150,15 @@ base64 -w 0 takhfifyab-release.jks
 | `ANDROID_KEY_ALIAS` | نام Alias کلید (مثلاً `takhfifyab`) |
 | `ANDROID_KEY_PASSWORD` | رمز کلید Alias |
 
-> **نکته مهم:** اگر `keytool` را ندارید، JDK 17 (مثلاً Eclipse Temurin) نصب کنید یا از `keytool` همراه Android Studio در مسیر `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe` استفاده کنید. فایل keystore، فایل `keystore-base64.txt` و رمزها را خصوصی نگه دارید و در Git قرار ندهید؛ اگر این کلید گم شود، دیگر نمی‌توانید روی نسخه‌های نصب‌شده آپدیت بدهید.
+> **نکته مهم:** اگر `keytool` را ندارید و امکان نصب JDK هم ندارید، از **روش ۱** (گردش‌کار GitHub) استفاده کنید. فایل keystore، فایل `keystore-base64.txt` و رمزها را خصوصی نگه دارید و در Git قرار ندهید؛ اگر این کلید گم شود، دیگر نمی‌توانید روی نسخه‌های نصب‌شده آپدیت بدهید.
 
 > **یک بار حذف نسخه قدیمی:** اگر نسخه‌ای که الان روی گوشی نصب است با کلید موقت Debug امضا شده، پس از ثبت Secretها و ساخت APK جدید، فقط همین یک بار باید نسخه قدیمی را حذف و نسخه جدید را نصب کنید؛ از آن به بعد همهٔ آپدیت‌ها بدون حذف نسخه نصب می‌شوند.
 
 ### انتشار نسخه جدید و آپدیت بدون مشکل
 
-- شماره نسخه فعلی برنامه `2.8.3` است و در فایل‌های `package.json`، `public/app.js`، `public/sw.js`، `android/app/build.gradle.kts` و `MainActivity.kt` هماهنگ است.
+- شماره نسخه فعلی برنامه `2.8.4` است و در فایل‌های `package.json`، `public/app.js`، `public/sw.js`، `android/app/build.gradle.kts` و `MainActivity.kt` هماهنگ است.
 - گردش‌کار به‌صورت خودکار `versionCode` را از روی نسخه می‌سازد: `major×1000000 + minor×10000 + شماره اجرا`. این عدد همیشه از نسخه‌های قبلی (که فقط شماره اجرا بود) بزرگ‌تر است، پس اندروید آپدیت را می‌پذیرد.
-- برای انتشار نسخه جدید کافی است از تب **Actions** گردش‌کار «Build & Release Android APK» را اجرا کنید و در فیلد نسخه مثلاً `v2.8.3` بنویسید (یا تگ `v2.8.3` را push کنید).
+- برای انتشار نسخه جدید کافی است از تب **Actions** گردش‌کار «Build & Release Android APK» را اجرا کنید و در فیلد نسخه مثلاً `v2.8.4` بنویسید (یا تگ `v2.8.4` را push کنید).
 - نسخه اندروید با `/api/update-check` آخرین Release را می‌خواند و اگر نسخه آن از نسخه نصب‌شده بالاتر باشد، بنر دریافت و نصب APK را نشان می‌دهد.
 
 ---
@@ -174,6 +188,7 @@ npm test
 ```text
 .github/workflows/
   android-release.yml          ساخت خودکار APK و انتشار در GitHub Releases
+  generate-keystore.yml       ساخت یک‌بارهٔ کلید ثابت امضا و ذخیرهٔ خودکار ۴ Secret (بدون نصب JDK)
 android/
   app/src/main/java/ir/takhfifyab/app/
     MainActivity.kt            پل OkHttp + CookieJar، Keystore رمزنگاری‌شده و WebViewAssetLoader
@@ -197,6 +212,7 @@ public/
   icon.svg / icon-*.png        آیکون‌های برند و PWA
   sw.js / manifest.webmanifest تنظیمات PWA
 scripts/
+  generate-release-keystore.ps1 اسکریپت ویندوزی ساخت کلید ثابت امضای اندروید
   generate-release-keystore.sh اسکریپت ساخت کلید ثابت امضای اندروید
 server.js                      سرور Node.js اختیاری برای اجرای نسخه وب
 test/

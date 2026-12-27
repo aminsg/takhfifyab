@@ -1,4 +1,4 @@
-const CACHE = 'takhfif-yab-v2.8.3';
+const CACHE = 'takhfif-yab-v2.8.4';
 const IMAGE_CACHE = 'takhfif-yab-images-v1';
 const IMAGE_META_CACHE = 'takhfif-yab-image-meta-v1';
 const IMAGE_CACHE_MAX = 300;
