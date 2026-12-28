@@ -42,6 +42,7 @@
       <div class="wrap appbar-inner">
         <button id="sidebarBtn" class="icon-action sidebar-btn" type="button" aria-label="باز کردن منوی کناری" title="منوی کناری" aria-controls="sidebar" aria-expanded="false">
           <span class="icon-slot" data-icon="menu"></span>
+          <span id="sidebarUpdateMenuDot" class="update-dot" hidden aria-hidden="true"></span>
         </button>
         <a href="./" class="brand" id="brandHome" aria-label="تخفیف‌یاب">
           <img src="./icon.svg" alt="" class="brand-logo" width="32" height="32" />
@@ -62,6 +63,10 @@
           <button id="cartBtn" class="icon-action desktop-only" type="button" aria-label="لیست خرید" title="لیست خرید">
             <span class="icon-slot" data-icon="cart"></span>
             <span id="cartCount" class="action-badge">۰</span>
+          </button>
+          <button id="headerUpdateBtn" class="icon-action desktop-only" type="button" aria-label="بررسی نسخه جدید" title="بررسی نسخه جدید">
+            <span class="icon-slot" data-icon="download"></span>
+            <span id="headerUpdateDot" class="update-dot" hidden aria-hidden="true"></span>
           </button>
           <button id="accountsBtn" class="icon-action desktop-only" type="button" aria-label="حساب‌ها و تنظیمات" title="حساب‌ها و تنظیمات">
             <span class="icon-slot" data-icon="user"></span>
@@ -132,9 +137,17 @@
         </button>
       </nav>
       <div class="sidebar-footer">
-        <button id="sidebarThemeBtn" class="sidebar-theme-btn" type="button">
-          <span class="icon-slot" data-icon="moon"></span><span>حالت تاریک</span>
-        </button>
+        <div class="sidebar-footer-actions">
+          <button id="sidebarUpdateBtn" class="sidebar-update-btn" type="button">
+            <span class="icon-slot" data-icon="download"></span>
+            <span id="sidebarUpdateLabel">بررسی نسخه جدید</span>
+            <span id="sidebarUpdateDot" class="update-dot-inline" hidden aria-hidden="true"></span>
+          </button>
+          <button id="sidebarThemeBtn" class="sidebar-theme-btn" type="button">
+            <span class="icon-slot" data-icon="moon"></span><span>حالت تاریک</span>
+          </button>
+        </div>
+        <div id="sidebarUpdateStatus" class="update-check-status sidebar-update-status" hidden></div>
         <p class="sidebar-foot-note">تخفیف‌یاب · مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</p>
       </div>
     </aside>
@@ -201,11 +214,18 @@
           </div>
         </div>
         <div class="site-rail" id="siteToggles" aria-label="انتخاب فروشگاه‌ها"></div>
-        <div id="storeFilterBar" class="store-filter-bar hidden" aria-label="فیلتر فروشگاه‌ها">
+        <div id="storeFilterBar" class="store-filter-bar hidden" aria-label="فیلتر و مرتب‌سازی فروشگاه‌ها">
           <div class="store-filter-search">
             <span class="icon-slot" data-icon="search"></span>
             <input id="storeFilterInput" type="text" placeholder="فیلتر نام فروشگاه…" autocomplete="off" />
           </div>
+          <select id="storeSortSelect" class="store-sort-select" aria-label="مرتب‌سازی فروشگاه‌ها">
+            <option value="default">مرتب‌سازی: پیش‌فرض</option>
+            <option value="distance">نزدیک‌ترین فاصله</option>
+            <option value="delivery">کمترین هزینه ارسال</option>
+            <option value="time">سریع‌ترین تحویل</option>
+            <option value="rating">بالاترین امتیاز</option>
+          </select>
           <button id="storeOpenOnlyChip" class="control-btn" type="button" aria-pressed="false">
             <span class="icon-slot" data-icon="clock"></span>
             <span>فقط باز</span>
@@ -407,147 +427,170 @@
             <span class="icon-slot" data-icon="close"></span>
           </button>
         </div>
-        <div class="sheet-body">
-          <div class="security-note">
-            <span class="icon-slot" data-icon="shield"></span>
-            <span id="storageModeNote">بدون نیاز به ورود هم برنامه کار می‌کند. ورود به اکالا جستجوی متنی دقیق را فعال می‌کند.</span>
-          </div>
-          <div class="mobile-profile-shortcuts">
-            <button id="openFavFromProfile" class="btn ghost" type="button">
-              <span class="icon-slot" data-icon="heart"></span>
-              <span>علاقه‌مندی‌ها (<b id="profileFavCount">۰</b>)</span>
-            </button>
-            <button id="openAddrFromProfile" class="btn ghost" type="button">
-              <span class="icon-slot" data-icon="pin"></span>
-              <span>مدیریت آدرس‌ها</span>
-            </button>
-          </div>
-          <div class="accounts" id="accounts"></div>
-
-          <section class="appearance-card" aria-label="ظاهر و تم">
-            <div class="data-tools-head">
-              <span class="icon-slot" data-icon="palette"></span>
-              <strong>ظاهر، تم کامل، آیکون‌ها و حالت نمایش</strong>
-            </div>
-            <div class="appearance-group">
-              <span class="field-label">تم‌های آماده (یک‌کلیکی)</span>
-              <div class="preset-theme-grid" id="themePresetOptions"></div>
-            </div>
-            <div class="appearance-group">
-              <span class="field-label">حالت روشن یا تاریک</span>
-              <div class="segmented-row" id="themeModeOptions">
-                <button type="button" class="seg-btn" data-theme-mode="light">روشن</button>
-                <button type="button" class="seg-btn" data-theme-mode="dark">تاریک</button>
-              </div>
-            </div>
-            <div class="appearance-group">
-              <span class="field-label">رنگ‌بندی تم</span>
-              <div class="palette-grid" id="paletteSwatches"></div>
-            </div>
-            <div class="appearance-group">
-              <span class="field-label">سبک آیکون‌ها</span>
-              <div class="icon-style-grid" id="iconStyleOptions"></div>
-            </div>
-            <div class="appearance-group">
-              <span class="field-label">مدل کارت‌ها و سطح‌ها</span>
-              <div class="surface-style-grid" id="surfaceStyleOptions"></div>
-            </div>
-            <div class="appearance-group">
-              <span class="field-label">چیدمان کارت‌ها</span>
-              <div class="view-mode-grid" id="viewModeOptions"></div>
-            </div>
-          </section>
-
-          <div class="tools-row">
-            <button id="openDiagnosticsBtn" class="btn ghost block" type="button">
-              <span class="icon-slot" data-icon="activity"></span>
-              <span>تست اتصال فروشگاه‌ها</span>
-            </button>
-          </div>
-
-          <section class="data-tools-card" aria-label="پشتیبان‌گیری و مدیریت حافظه">
-            <div class="data-tools-head">
+        <div class="settings-tabs" role="tablist" aria-label="بخش‌های حساب و تنظیمات">
+          <button type="button" class="settings-tab active" role="tab" aria-selected="true" data-settings-tab="accounts">
+            <span class="icon-slot" data-icon="user"></span><span>حساب‌ها</span>
+          </button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="appearance">
+            <span class="icon-slot" data-icon="palette"></span><span>ظاهر</span>
+          </button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="tools">
+            <span class="icon-slot" data-icon="shield"></span><span>ابزار و داده</span>
+          </button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about">
+            <span class="icon-slot" data-icon="info"></span><span>درباره</span>
+          </button>
+        </div>
+        <div class="sheet-body settings-sheet-body">
+          <div class="settings-panel" data-settings-panel="accounts" role="tabpanel">
+            <div class="security-note">
               <span class="icon-slot" data-icon="shield"></span>
-              <strong>پشتیبان‌گیری کامل و حافظه محلی</strong>
+              <span id="storageModeNote">بدون نیاز به ورود هم برنامه کار می‌کند. ورود به اکالا جستجوی متنی دقیق را فعال می‌کند.</span>
             </div>
-            <p class="hint backup-hint">
-              پشتیبان شامل حساب‌های واردشده، آدرس‌ها، علاقه‌مندی‌ها، سبد خرید، تنظیمات تم و حالت نمایش است. پس از نصب دوباره برنامه، همین فایل را بازیابی کنید. فایل را محرمانه نگه دارید.
-            </p>
-            <div class="data-tools-actions">
-              <button id="exportBackupBtn" class="btn ghost" type="button">
-                <span class="icon-slot" data-icon="download"></span>
-                <span>ذخیره پشتیبان کامل</span>
+            <div class="mobile-profile-shortcuts">
+              <button id="openFavFromProfile" class="btn ghost" type="button">
+                <span class="icon-slot" data-icon="heart"></span>
+                <span>علاقه‌مندی‌ها (<b id="profileFavCount">۰</b>)</span>
               </button>
-              <label class="btn ghost import-btn">
-                <span class="icon-slot" data-icon="upload"></span>
-                <span>بازیابی پشتیبان</span>
-                <input id="importBackupInput" type="file" accept="application/json,.json" hidden />
-              </label>
-              <button id="clearCacheHistoryBtn" class="btn ghost danger-text" type="button">
-                <span class="icon-slot" data-icon="trash"></span>
-                <span>پاک‌سازی کش و تاریخچه</span>
+              <button id="openAddrFromProfile" class="btn ghost" type="button">
+                <span class="icon-slot" data-icon="pin"></span>
+                <span>مدیریت آدرس‌ها</span>
               </button>
             </div>
-          </section>
+            <div class="accounts" id="accounts"></div>
+          </div>
 
-          <section class="about-card" aria-label="درباره برنامه و سازنده">
-            <div class="about-head">
-              <img src="./icon.svg" alt="" class="about-logo" width="40" height="40" />
-              <div>
-                <div class="about-title-row">
-                  <strong>تخفیف‌یاب</strong>
-                  <span class="about-version" id="aboutVersion">نسخه ۳.۱.۰</span>
+          <div class="settings-panel hidden" data-settings-panel="appearance" role="tabpanel">
+            <section class="appearance-card" aria-label="ظاهر و تم">
+              <div class="data-tools-head">
+                <span class="icon-slot" data-icon="palette"></span>
+                <strong>ظاهر، تم کامل، آیکون‌ها و حالت نمایش</strong>
+              </div>
+              <div class="appearance-group">
+                <span class="field-label">تم‌های آماده (یک‌کلیکی)</span>
+                <div class="preset-theme-grid" id="themePresetOptions"></div>
+              </div>
+              <div class="appearance-group">
+                <span class="field-label">حالت روشن یا تاریک</span>
+                <div class="segmented-row" id="themeModeOptions">
+                  <button type="button" class="seg-btn" data-theme-mode="light">روشن</button>
+                  <button type="button" class="seg-btn" data-theme-mode="dark">تاریک</button>
                 </div>
-                <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
               </div>
-            </div>
-            <div class="about-rows">
-              <div class="about-row">
-                <span class="icon-slot" data-icon="user"></span>
-                <span class="about-label">سازنده برنامه:</span>
-                <strong>امین آقازاده</strong>
+              <div class="appearance-group">
+                <span class="field-label">رنگ‌بندی تم</span>
+                <div class="palette-grid" id="paletteSwatches"></div>
               </div>
-              <div class="about-row">
-                <span class="icon-slot" data-icon="mail"></span>
-                <span class="about-label">ایمیل:</span>
-                <a href="mailto:amin.aghazadeh0098@gmail.com" class="about-link" dir="ltr">amin.aghazadeh0098@gmail.com</a>
+              <div class="appearance-group">
+                <span class="field-label">سبک آیکون‌ها</span>
+                <div class="icon-style-grid" id="iconStyleOptions"></div>
               </div>
-            </div>
-            <div class="about-notes">
-              <div class="about-notes-title">
-                <span class="icon-slot" data-icon="info"></span>
-                <span>تغییرات نسخه ۳.۱.۰</span>
+              <div class="appearance-group">
+                <span class="field-label">مدل کارت‌ها و سطح‌ها</span>
+                <div class="surface-style-grid" id="surfaceStyleOptions"></div>
               </div>
-              <p class="about-notes-lead">
-                نسخه ۳.۱.۰ با استودیوی کامل شخصی‌سازی ظاهر، منوی لمس طولانی موبایل، بهبود نمایش هزینه ارسال و جستجوی دقیق‌تر شگفت‌انگیزها منتشر شد:
-              </p>
-              <div class="about-notes-group">
-                <strong>اضافه‌شده و بهبودیافته</strong>
-                <ul class="about-notes-list">
-                  <li>منوی سریع شناور در موبایل: با نگه داشتن انگشت روی هر کارت محصول، گزینه‌های علاقه‌مندی‌ها، سبد خرید، اشتراک‌گذاری و مشاهده کالا به‌صورت پاپ‌آپ زیبا باز می‌شوند.</li>
-                  <li>تم‌های کامل جدید: ۵ تم آماده یک‌کلیکی (استاندارد، شب نئونی، نُردیک، غروب گرم و جنگل آرام) که رنگ، آیکون‌ها، مدل کارت‌ها و چیدمان را همزمان تغییر می‌دهند.</li>
-                  <li>۴ رنگ جدید (رزگلد، آبی‌نفتی، نیلی و زیتونی)، ۴ سبک آیکون (خطی، ضخیم، نرم و مینیمال) و ۴ مدل نمایش کارت (مدرن، شیشه‌ای، هندسی و حبابی) با ذخیره خودکار در پشتیبان.</li>
-                  <li>نمایش دقیق‌تر هزینه و زمان ارسال روی کارت محصولات، حالت فشرده و داخل سبد خرید.</li>
-                  <li>بررسی همزمان تخفیف‌های شگفت‌انگیز در جستجوی «ارزان‌ترین در کل استان» با علامت صاعقه کنار نام کالا.</li>
-                  <li>افزودن انیمیشن روان پرواز کالا به سمت آیکون سبد خرید و علاقه‌مندی‌ها.</li>
-                </ul>
+              <div class="appearance-group">
+                <span class="field-label">چیدمان کارت‌ها</span>
+                <div class="view-mode-grid" id="viewModeOptions"></div>
               </div>
-              <div class="about-notes-group">
-                <strong>حذف‌شده و ساده‌سازی‌شده</strong>
-                <ul class="about-notes-list">
-                  <li>حذف سه دکمه قلب، سبد خرید و اشتراک از روی کارت‌ها در موبایل برای خلوت‌تر شدن صفحه (همگی با نگه داشتن روی کارت در دسترس هستند).</li>
-                  <li>حذف متن طولانی محدودیت تعداد در پیشنهادهای شگفت‌انگیز و جایگزینی با آیکون جمع‌وجور کنار نام کالا.</li>
-                </ul>
-              </div>
-            </div>
-            <div class="about-update-row">
-              <button id="checkUpdateBtn" class="btn ghost" type="button">
-                <span class="icon-slot" data-icon="download"></span>
-                <span>بررسی نسخه جدید</span>
+            </section>
+          </div>
+
+          <div class="settings-panel hidden" data-settings-panel="tools" role="tabpanel">
+            <div class="tools-row">
+              <button id="openDiagnosticsBtn" class="btn ghost block" type="button">
+                <span class="icon-slot" data-icon="activity"></span>
+                <span>تست اتصال فروشگاه‌ها</span>
               </button>
-              <div id="updateCheckStatus" class="update-check-status" hidden></div>
             </div>
-          </section>
+
+            <section class="data-tools-card" aria-label="پشتیبان‌گیری و مدیریت حافظه">
+              <div class="data-tools-head">
+                <span class="icon-slot" data-icon="shield"></span>
+                <strong>پشتیبان‌گیری کامل و حافظه محلی</strong>
+              </div>
+              <p class="hint backup-hint">
+                پشتیبان شامل حساب‌های واردشده، آدرس‌ها، علاقه‌مندی‌ها، سبد خرید، تنظیمات تم و حالت نمایش است. پس از نصب دوباره برنامه، همین فایل را بازیابی کنید. فایل را محرمانه نگه دارید.
+              </p>
+              <div class="data-tools-actions">
+                <button id="exportBackupBtn" class="btn ghost" type="button">
+                  <span class="icon-slot" data-icon="download"></span>
+                  <span>ذخیره پشتیبان کامل</span>
+                </button>
+                <label class="btn ghost import-btn">
+                  <span class="icon-slot" data-icon="upload"></span>
+                  <span>بازیابی پشتیبان</span>
+                  <input id="importBackupInput" type="file" accept="application/json,.json" hidden />
+                </label>
+                <button id="clearCacheHistoryBtn" class="btn ghost danger-text" type="button">
+                  <span class="icon-slot" data-icon="trash"></span>
+                  <span>پاک‌سازی کش و تاریخچه</span>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div class="settings-panel hidden" data-settings-panel="about" role="tabpanel">
+            <section class="about-card" aria-label="درباره برنامه و سازنده">
+              <div class="about-head">
+                <img src="./icon.svg" alt="" class="about-logo" width="40" height="40" />
+                <div>
+                  <div class="about-title-row">
+                    <strong>تخفیف‌یاب</strong>
+                    <span class="about-version" id="aboutVersion">نسخه ۳.۱.۰</span>
+                  </div>
+                  <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
+                </div>
+              </div>
+              <div class="about-rows">
+                <div class="about-row">
+                  <span class="icon-slot" data-icon="user"></span>
+                  <span class="about-label">سازنده برنامه:</span>
+                  <strong>امین آقازاده</strong>
+                </div>
+                <div class="about-row">
+                  <span class="icon-slot" data-icon="mail"></span>
+                  <span class="about-label">ایمیل:</span>
+                  <a href="mailto:amin.aghazadeh0098@gmail.com" class="about-link" dir="ltr">amin.aghazadeh0098@gmail.com</a>
+                </div>
+              </div>
+              <div class="about-notes">
+                <div class="about-notes-title">
+                  <span class="icon-slot" data-icon="info"></span>
+                  <span>تغییرات نسخه ۳.۲.۰</span>
+                </div>
+                <p class="about-notes-lead">
+                  نسخه ۳.۲.۰ با بهینه‌ساز هوشمند سبد خرید، نمودار کامل تاریخچه قیمت، هشدار قیمت هدف، فیلتر و مرتب‌سازی داخل فروشگاه‌ها، مودال مقایسه چند پیشنهاد و تب‌بندی تنظیمات منتشر شد:
+                </p>
+                <div class="about-notes-group">
+                  <strong>جدید در نسخه ۳.۲.۰</strong>
+                  <ul class="about-notes-list">
+                    <li>بهینه‌سازی هوشمند سبد خرید بین فروشگاه‌ها: شناسایی بهترین فروشگاه یکجا، نمایش حداقل سفارش باقیمانده هر فروشگاه، و جابه‌جایی کل سبد به فروشگاه منتخب با یک کلیک.</li>
+                    <li>نمودار کامل تاریخچه قیمت (Sparkline) با نمایش کمترین، بیشترین و میانگین قیمت ثبت‌شده، جهت روند و زمان آخرین بررسی داخل مودال مقایسه پیشنهادها و علاقه‌مندی‌ها.</li>
+                    <li>هشدار قیمت هدف پیشرفته در علاقه‌مندی‌ها: فیلتر سریع «همه / افت قیمت / به هدف رسیده»، برجسته‌سازی کالاهای رسیده به هدف، فرمت سه‌رقمی ورودی قیمت و دکمه پاک‌سازی سریع هدف.</li>
+                    <li>فیلتر و مرتب‌سازی داخل مودال فروشگاه: جستجوی آنی در کالاهای بارگذاری‌شده، فیلترهای «فقط تخفیف‌دار»، «فقط شگفت‌انگیز» و «فقط موجود» و مرتب‌سازی قیمت و تخفیف.</li>
+                    <li>مرتب‌سازی فروشگاه‌های اطراف (نزدیک‌ترین، کمترین هزینه ارسال، سریع‌ترین تحویل، بالاترین امتیاز) و پاک‌سازی داده‌های نامعتبر و تکراری در لایه مشترک آداپتورها.</li>
+                    <li>مودال اختصاصی مقایسه چند پیشنهاد، نشانگر لحظه‌ای علاقه‌مندی و سبد خرید روی تصویر کارت‌ها و دکمه بررسی نسخه جدید در هدر و پنل کناری.</li>
+                    <li>تب‌بندی بخش «حساب‌ها و تنظیمات» به ۴ تب مجزا (حساب‌ها، ظاهر، ابزار و داده، درباره) و اصلاح کامل تراز کارت‌ها و اسکرول افقی موبایل.</li>
+                  </ul>
+                </div>
+                <div class="about-notes-group">
+                  <strong>بهبودهای نسخه ۳.۱.۰ (در این نسخه حفظ شده‌اند)</strong>
+                  <ul class="about-notes-list">
+                    <li>منوی سریع شناور موبایل با نگه داشتن انگشت روی کارت محصول، ۵ تم کامل یک‌کلیکی، ۴ مدل کارت و ۴ سبک آیکون.</li>
+                    <li>انیمیشن پرواز کالا به سبد و علاقه‌مندی‌ها، نمایش دقیق هزینه و زمان ارسال و جستجوی همزمان شگفت‌انگیزها در کل استان.</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="about-update-row">
+                <button id="checkUpdateBtn" class="btn ghost" type="button">
+                  <span class="icon-slot" data-icon="download"></span>
+                  <span>بررسی نسخه جدید</span>
+                </button>
+                <div id="updateCheckStatus" class="update-check-status" hidden></div>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -696,6 +739,11 @@
             </button>
             <span id="favCheckStatus" class="hint fav-check-status"></span>
           </div>
+          <div id="favFilterBar" class="fav-filter-bar hidden" role="group" aria-label="فیلتر علاقه‌مندی‌ها">
+            <button type="button" class="category-chip active" data-fav-filter="all">همه</button>
+            <button type="button" class="category-chip" data-fav-filter="dropped">افت قیمت</button>
+            <button type="button" class="category-chip" data-fav-filter="target">به هدف رسیده</button>
+          </div>
           <div id="favList" class="list-modal"></div>
         </div>
       </div>
@@ -787,8 +835,24 @@
         <div class="sheet-body">
           <div id="storeModalMeta" class="store-modal-meta"></div>
           <div class="address-search-row store-search-row">
-            <input id="storeSearchInput" type="text" placeholder="جستجو در این فروشگاه…" autocomplete="off" enterkeyhint="search" />
+            <input id="storeSearchInput" type="text" placeholder="جستجو یا فیلتر آنی در این فروشگاه…" autocomplete="off" enterkeyhint="search" />
             <button id="storeSearchBtn" class="btn primary" type="button">جستجو</button>
+          </div>
+          <div class="store-modal-toolbar" id="storeModalToolbar">
+            <div class="store-modal-chips">
+              <button type="button" class="category-chip" id="storeModalDiscountChip" aria-pressed="false">فقط تخفیف‌دار</button>
+              <button type="button" class="category-chip" id="storeModalAmazingChip" aria-pressed="false">فقط شگفت‌انگیز</button>
+              <button type="button" class="category-chip" id="storeModalInStockChip" aria-pressed="false">فقط موجود</button>
+            </div>
+            <div class="store-modal-sort-row">
+              <select id="storeModalSort" class="store-sort-select store-modal-sort" aria-label="مرتب‌سازی کالاهای فروشگاه">
+                <option value="default">مرتب‌سازی: پیش‌فرض</option>
+                <option value="price_asc">ارزان‌ترین</option>
+                <option value="price_desc">گران‌ترین</option>
+                <option value="discount">بیشترین تخفیف</option>
+              </select>
+              <span id="storeModalCount" class="hint store-modal-count"></span>
+            </div>
           </div>
           <div id="storeCategories" class="category-rail store-categories"></div>
           <div id="storeProducts" class="store-products"></div>
@@ -880,6 +944,24 @@
           <p id="multiAddrSubtitle" class="hint multi-addr-subtitle"></p>
           <div id="multiAddrStatus" class="multi-addr-status hidden"></div>
           <div id="multiAddrResults" class="multi-addr-results"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Multi-Offer Comparison Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="compareOffersModal">
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="compareOffersTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="compareOffersTitle">مقایسه پیشنهادها</h2>
+          <button class="modal-close" data-close="compareOffersModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div id="compareOffersHead" class="compare-offers-head"></div>
+          <div id="compareOffersHistory" class="price-history-panel hidden"></div>
+          <div id="compareOffersList" class="compare-offers-list"></div>
         </div>
       </div>
     </div>

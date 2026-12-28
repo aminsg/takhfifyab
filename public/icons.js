@@ -98,3 +98,41 @@ export function sparklineSvg(points, width = 76, height = 22) {
   const stroke = last < first ? 'var(--green)' : last > first ? 'var(--accent)' : 'var(--muted)';
   return `<svg class="sparkline" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" /></svg>`;
 }
+
+export function detailedPriceChartSvg(points, width = 280, height = 68) {
+  if (!Array.isArray(points) || points.length < 2) return '';
+  const vals = points.map((p) => Number(p.price)).filter((n) => Number.isFinite(n) && n > 0);
+  if (vals.length < 2) return '';
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const span = max - min || 1;
+  const padX = 8;
+  const padY = 9;
+  const pts = vals.map((v, i) => {
+    const x = padX + (i / (vals.length - 1)) * (width - padX * 2);
+    const y = height - padY - ((v - min) / span) * (height - padY * 2);
+    return { x, y, v };
+  });
+  const linePts = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPts = `${pts[0].x.toFixed(1)},${(height - padY).toFixed(1)} ${linePts} ${pts[pts.length - 1].x.toFixed(1)},${(height - padY).toFixed(1)}`;
+  const first = vals[0];
+  const last = vals[vals.length - 1];
+  const stroke = last < first ? 'var(--green)' : last > first ? 'var(--accent)' : 'var(--muted)';
+  const dots = pts
+    .map((p, i) => {
+      const isEnd = i === pts.length - 1;
+      const isEdge = p.v === min || p.v === max;
+      if (!isEnd && !isEdge) return '';
+      const r = isEnd ? 3.5 : 2.3;
+      const fill = isEnd ? stroke : 'var(--surface)';
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.6" />`;
+    })
+    .join('');
+  return `<svg class="price-chart-svg" width="100%" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+    <line x1="${padX}" y1="${padY}" x2="${width - padX}" y2="${padY}" stroke="var(--line)" stroke-dasharray="3 3" stroke-width="1" />
+    <line x1="${padX}" y1="${height - padY}" x2="${width - padX}" y2="${height - padY}" stroke="var(--line)" stroke-dasharray="3 3" stroke-width="1" />
+    <polygon fill="${stroke}" fill-opacity="0.12" points="${areaPts}" />
+    <polyline fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${linePts}" />
+    ${dots}
+  </svg>`;
+}

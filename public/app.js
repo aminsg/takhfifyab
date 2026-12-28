@@ -1,4 +1,4 @@
-import { icon, sparklineSvg } from './icons.js';
+import { icon, sparklineSvg, detailedPriceChartSvg } from './icons.js';
 import { isNativeAndroid, nativeApi } from './native-bridge.js';
 import { decodeBarcodeFromImageData } from './barcode-decoder.js';
 
@@ -199,7 +199,7 @@ const FEED_CACHE_KEY = 'takhfif:feedCache:v2';
 const FEED_CACHE_MAX = 6;
 const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
-const APP_VERSION_FALLBACK = '3.1.0';
+const APP_VERSION_FALLBACK = '3.2.0';
 
 const state = {
   app: null,
@@ -232,6 +232,8 @@ const state = {
   storeFilter: 'all',
   storeFilterText: '',
   storeOpenOnly: false,
+  storeSort: 'default',
+  favFilter: 'all',
   storeData: null,
   storeView: null,
   provinceLocs: null,
@@ -368,6 +370,87 @@ function favoriteDropInfo(fav) {
     return { saved, current, drop, pct };
   }
   return null;
+}
+
+function favoriteTargetHit(fav) {
+  const target = Number(fav?.targetPrice || 0);
+  const current = Number(fav?.price || 0);
+  return target > 0 && current > 0 && current <= target;
+}
+
+function formatHistoryTimestamp(ts) {
+  const n = Number(ts || 0);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const diffMin = Math.round((Date.now() - n) / 60_000);
+  if (diffMin < 1) return 'همین الان';
+  if (diffMin < 60) return `${faNum(diffMin)} دقیقه پیش`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `${faNum(diffHr)} ساعت پیش`;
+  try {
+    return new Date(n).toLocaleDateString('fa-IR', { month: 'short', day: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
+function buildPriceHistorySummary(historyKey, currentPrice = 0) {
+  const raw = state.priceHistory?.[historyKey];
+  const points = Array.isArray(raw)
+    ? raw.filter((p) => Number.isFinite(Number(p?.price)) && Number(p.price) > 0)
+    : [];
+  if (points.length < 2) return null;
+  const vals = points.map((p) => Number(p.price));
+  if (Number(currentPrice) > 0 && vals[vals.length - 1] !== Number(currentPrice)) {
+    points.push({ price: Number(currentPrice), at: Date.now() });
+    vals.push(Number(currentPrice));
+  }
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const avg = Math.round(vals.reduce((s, v) => s + v, 0) / vals.length);
+  const first = vals[0];
+  const last = vals[vals.length - 1];
+  const diff = last - first;
+  const pct = first > 0 ? Math.round((Math.abs(diff) / first) * 100) : 0;
+  const trend = diff < 0 ? 'down' : diff > 0 ? 'up' : 'flat';
+  const lastAt = points[points.length - 1]?.at || 0;
+  return {
+    points,
+    min,
+    max,
+    avg,
+    first,
+    last,
+    diff,
+    pct,
+    trend,
+    lastAt,
+    lastAtText: formatHistoryTimestamp(lastAt),
+    svg: detailedPriceChartSvg(points),
+  };
+}
+
+function renderPriceHistoryPanelHtml(summary, title = 'روند تاریخچه قیمت') {
+  if (!summary) return '';
+  const trendLabel =
+    summary.trend === 'down'
+      ? `کاهش ${faNum(summary.pct)}٪`
+      : summary.trend === 'up'
+        ? `افزایش ${faNum(summary.pct)}٪`
+        : 'بدون تغییر';
+  const trendIcon = summary.trend === 'down' ? icon('trendDown', 12) : '';
+  return `
+    <div class="price-history-head">
+      <span class="price-history-title">${escapeHtml(title)}</span>
+      <span class="price-history-trend ${summary.trend}">${trendIcon}<span>${trendLabel}</span></span>
+    </div>
+    <div class="price-history-chart">${summary.svg}</div>
+    <div class="price-history-stats">
+      <span>کمترین: <strong>${fmt(summary.min)}</strong></span>
+      <span>میانگین: <strong>${fmt(summary.avg)}</strong></span>
+      <span>بیشترین: <strong>${fmt(summary.max)}</strong></span>
+      ${summary.lastAtText ? `<span>آخرین ثبت: <strong>${escapeHtml(summary.lastAtText)}</strong></span>` : ''}
+    </div>
+  `;
 }
 
 function checkPriceAlerts(groups) {
@@ -550,19 +633,24 @@ function itemFromGroup(group) {
 function updateCounts() {
   const favLen = state.favorites.length;
   const favDropCount = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
-  const pendingQty = state.cart.reduce((n, i) => n + (i.checked ? 0 : i.qty || 1), 0);
+  const favTargetCount = state.favorites.filter((f) => favoriteTargetHit(f)).length;
+  const alertCount = favDropCount + favTargetCount;
   const favBadge = $('favCount');
   if (favBadge) {
     favBadge.textContent = faNum(favLen);
-    favBadge.classList.toggle('has-drop', favDropCount > 0);
-    favBadge.title = favDropCount > 0 ? `${faNum(favDropCount)} کالا ارزان‌تر شده است` : '';
+    favBadge.classList.toggle('has-drop', alertCount > 0);
+    const tipParts = [];
+    if (favTargetCount > 0) tipParts.push(`${faNum(favTargetCount)} کالا به قیمت هدف رسیده`);
+    if (favDropCount > 0) tipParts.push(`${faNum(favDropCount)} کالا ارزان‌تر شده است`);
+    favBadge.title = tipParts.join(' · ');
   }
   if ($('profileFavCount')) $('profileFavCount').textContent = faNum(favLen);
+  const pendingQty = state.cart.reduce((n, i) => n + (i.checked ? 0 : i.qty || 1), 0);
   if ($('cartCount')) $('cartCount').textContent = faNum(pendingQty);
   if ($('sidebarFavCount')) {
-    $('sidebarFavCount').textContent = favDropCount > 0 ? `${faNum(favLen)} ↓` : faNum(favLen);
+    $('sidebarFavCount').textContent = favTargetCount > 0 ? `${faNum(favLen)} ★` : favDropCount > 0 ? `${faNum(favLen)} ↓` : faNum(favLen);
     $('sidebarFavCount').classList.toggle('hidden', favLen <= 0);
-    $('sidebarFavCount').classList.toggle('has-drop', favDropCount > 0);
+    $('sidebarFavCount').classList.toggle('has-drop', alertCount > 0);
   }
   if ($('sidebarCartCount')) {
     $('sidebarCartCount').textContent = faNum(pendingQty);
@@ -573,6 +661,29 @@ function updateCounts() {
     navBadge.textContent = faNum(pendingQty);
     navBadge.classList.toggle('hidden', pendingQty <= 0);
   }
+  syncCardStatusBadges();
+}
+
+function cardStatusBadgesMarkup(itemId) {
+  if (!itemId) return '';
+  const isFav = state.favorites.some((f) => f.id === itemId);
+  const cartQty = state.cart.reduce((sum, entry) => (entry.id === itemId ? sum + (entry.qty || 1) : sum), 0);
+  const parts = [];
+  if (isFav) {
+    parts.push(`<span class="thumb-status-badge fav" title="در علاقه‌مندی‌ها" aria-label="در علاقه‌مندی‌ها">${icon('heartFilled', 12)}</span>`);
+  }
+  if (cartQty > 0) {
+    parts.push(`<span class="thumb-status-badge cart" title="موجود در سبد خرید" aria-label="در سبد خرید">${icon('cart', 12)}<span>${faNum(cartQty)}</span></span>`);
+  }
+  return parts.join('');
+}
+
+function syncCardStatusBadges() {
+  document.querySelectorAll('.thumb-status-badges[data-status-id]').forEach((el) => {
+    const html = cardStatusBadgesMarkup(el.dataset.statusId);
+    el.innerHTML = html;
+    el.classList.toggle('hidden', !html);
+  });
 }
 
 function syncFavButtons() {
@@ -1256,17 +1367,21 @@ async function checkAllFavoritesPrices() {
     updateCounts();
     renderFavorites();
     const totalDropped = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
+    const totalTargetHit = state.favorites.filter((f) => favoriteTargetHit(f)).length;
     if (statusEl) {
-      statusEl.textContent = totalDropped > 0
-        ? `${faNum(totalDropped)} کالا ارزان‌تر شده است!`
-        : 'قیمت‌ها به‌روز هستند.';
+      const sParts = [];
+      if (totalTargetHit > 0) sParts.push(`${faNum(totalTargetHit)} کالا به قیمت هدف رسید!`);
+      if (totalDropped > 0) sParts.push(`${faNum(totalDropped)} کالا ارزان‌تر شده است`);
+      statusEl.textContent = sParts.length ? sParts.join(' · ') : 'قیمت‌ها به‌روز هستند.';
     }
     showToast(
-      drops > 0
-        ? `مژده! قیمت ${faNum(drops)} کالا کاهش یافته است.`
-        : totalDropped > 0
-          ? `${faNum(totalDropped)} کالا پایین‌تر از قیمت زمان ذخیره است.`
-          : 'افت قیمت جدیدی پیدا نشد.',
+      totalTargetHit > 0
+        ? `مژده! ${faNum(totalTargetHit)} کالا به قیمت هدف شما رسید.`
+        : drops > 0
+          ? `مژده! قیمت ${faNum(drops)} کالا کاهش یافته است.`
+          : totalDropped > 0
+            ? `${faNum(totalDropped)} کالا پایین‌تر از قیمت زمان ذخیره است.`
+            : 'افت قیمت جدیدی پیدا نشد.',
     );
   } finally {
     favCheckBusy = false;
@@ -1277,26 +1392,50 @@ async function checkAllFavoritesPrices() {
 function renderFavorites() {
   const box = $('favList');
   box.innerHTML = '';
+  const dropCount = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
+  const targetHitCount = state.favorites.filter((f) => favoriteTargetHit(f)).length;
   const statusEl = $('favCheckStatus');
   if (statusEl && !favCheckBusy) {
-    const dropCount = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
-    statusEl.textContent = dropCount > 0 ? `${faNum(dropCount)} کالا ارزان‌تر شده است` : '';
+    const sParts = [];
+    if (targetHitCount > 0) sParts.push(`${faNum(targetHitCount)} به هدف رسیده`);
+    if (dropCount > 0) sParts.push(`${faNum(dropCount)} افت قیمت`);
+    statusEl.textContent = sParts.join(' · ');
+  }
+  const filterBar = $('favFilterBar');
+  if (filterBar) {
+    filterBar.classList.toggle('hidden', !state.favorites.length);
+    filterBar.querySelectorAll('[data-fav-filter]').forEach((btn) => {
+      const mode = btn.dataset.favFilter;
+      btn.classList.toggle('active', (state.favFilter || 'all') === mode);
+      if (mode === 'all') btn.textContent = `همه (${faNum(state.favorites.length)})`;
+      else if (mode === 'dropped') btn.textContent = `افت قیمت (${faNum(dropCount)})`;
+      else if (mode === 'target') btn.textContent = `به هدف رسیده (${faNum(targetHitCount)})`;
+    });
   }
   if (!state.favorites.length) {
     box.innerHTML = `<div class="list-empty">هنوز کالایی ذخیره نکرده‌اید. روی آیکون قلب کارت‌ها بزنید.</div>`;
     return;
   }
-  for (const item of state.favorites) {
+  const filteredFavs = state.favorites.filter((item) => {
+    if (state.favFilter === 'dropped') return Boolean(favoriteDropInfo(item));
+    if (state.favFilter === 'target') return favoriteTargetHit(item);
+    return true;
+  });
+  if (!filteredFavs.length) {
+    box.innerHTML = `<div class="list-empty">کالایی در این فیلتر وجود ندارد.</div>`;
+    return;
+  }
+  for (const item of filteredFavs) {
     const row = document.createElement('div');
-    row.className = 'list-row';
     const imgUrl = optimizeImageUrl(item.image);
     const spark = sparklineSvg(state.priceHistory[item.id] || []);
+    const historySummary = buildPriceHistorySummary(item.id, item.price);
     const siteName = SITE_NAMES[item.site] || item.site;
     const linkHref = safeUrl(item.url);
     const dropInfo = favoriteDropInfo(item);
-
     const target = Number(item.targetPrice || 0);
-    const hitTarget = target > 0 && Number(item.price || 0) <= target;
+    const hitTarget = favoriteTargetHit(item);
+    row.className = `list-row fav-row${hitTarget ? ' fav-row-target-hit' : ''}`;
     row.innerHTML = `
       ${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}
       <div class="list-info">
@@ -1312,6 +1451,7 @@ function renderFavorites() {
         <div class="fav-alert-row">
           <span class="icon-slot">${icon('bell', 13)}</span>
           <input type="text" inputmode="numeric" class="fav-alert-input" placeholder="قیمت هدف (تومان)" value="${target > 0 ? target.toLocaleString('en-US') : ''}" />
+          ${target > 0 ? `<button type="button" class="fav-alert-clear" title="حذف قیمت هدف" aria-label="حذف قیمت هدف">×</button>` : ''}
           ${
             target > 0
               ? hitTarget
@@ -1320,19 +1460,34 @@ function renderFavorites() {
               : ''
           }
         </div>
+        ${
+          historySummary
+            ? `<details class="fav-history-details"><summary>نمودار و آمار قیمت (${faNum(historySummary.points.length)} ثبت)</summary><div class="price-history-panel fav-history-panel">${renderPriceHistoryPanelHtml(historySummary, 'تغییرات قیمت ثبت‌شده')}</div></details>`
+            : ''
+        }
       </div>
     `;
     const alertInput = row.querySelector('.fav-alert-input');
     if (alertInput) {
+      alertInput.addEventListener('input', () => formatInputWithCommas(alertInput));
       alertInput.addEventListener('change', () => {
         const nextTarget = parsePrice(alertInput.value);
         item.targetPrice = nextTarget || null;
         alertedTargetsSession.delete(item.id);
         saveJson(FAV_KEY, state.favorites);
+        updateCounts();
         renderFavorites();
         if (nextTarget) showToast(`هشدار قیمت روی ${fmt(nextTarget)} تومان تنظیم شد`);
       });
     }
+    row.querySelector('.fav-alert-clear')?.addEventListener('click', () => {
+      item.targetPrice = null;
+      alertedTargetsSession.delete(item.id);
+      saveJson(FAV_KEY, state.favorites);
+      updateCounts();
+      renderFavorites();
+      showToast('قیمت هدف حذف شد');
+    });
     const actions = document.createElement('div');
     actions.className = 'list-actions';
     const addBtn = document.createElement('button');
@@ -1389,6 +1544,7 @@ function lookupKnownStoreDelivery(site, shopName) {
         deliveryFee: preferred.deliveryFee !== null && preferred.deliveryFee !== undefined ? Number(preferred.deliveryFee) : null,
         deliveryTime: preferred.deliveryTime ?? null,
         deliveryTimeText: preferred.deliveryTimeText || '',
+        minOrder: preferred.minOrder !== null && preferred.minOrder !== undefined && Number(preferred.minOrder) > 0 ? Number(preferred.minOrder) : null,
       };
     }
   }
@@ -1522,6 +1678,7 @@ function renderBasketComparison() {
     const qty = item.qty || 1;
     const map = gatherCartItemCandidates(item);
     for (const [shopKey, offer] of map.entries()) {
+      const known = lookupKnownStoreDelivery(offer.site, offer.shop);
       const entry = perShop.get(shopKey) || {
         key: shopKey,
         site: offer.site,
@@ -1529,12 +1686,14 @@ function renderBasketComparison() {
         total: 0,
         items: 0,
         deliveryFee: null,
+        minOrder: known?.minOrder ?? null,
       };
       entry.total += offer.final * qty;
       entry.items += 1;
       if (offer.deliveryFee !== null && Number.isFinite(Number(offer.deliveryFee))) {
         entry.deliveryFee = entry.deliveryFee === null ? Number(offer.deliveryFee) : Math.max(entry.deliveryFee, Number(offer.deliveryFee));
       }
+      if (entry.minOrder === null && known?.minOrder) entry.minOrder = known.minOrder;
       perShop.set(shopKey, entry);
     }
     return { item, qty, map };
@@ -1560,6 +1719,7 @@ function renderBasketComparison() {
   // Evaluate optimal full-coverage plan: best single shop vs best 2-shop split
   const shopList = [...perShop.keys()];
   const fullSingle = [...perShop.values()].filter((r) => r.items === pending.length);
+  let bestSingle = null;
   let bestPlan = null;
   for (const shop of fullSingle) {
     const feeUnknown = shop.deliveryFee === null;
@@ -1572,6 +1732,9 @@ function renderBasketComparison() {
       feeUnknown,
       assignments: itemMaps.map(({ item, map }) => ({ id: item.id, offer: map.get(shop.key) })),
     };
+    if (!bestSingle || (!plan.feeUnknown && bestSingle.feeUnknown) || (plan.feeUnknown === bestSingle.feeUnknown && plan.grand < bestSingle.grand)) {
+      bestSingle = plan;
+    }
     if (!bestPlan || (!plan.feeUnknown && bestPlan.feeUnknown) || (plan.feeUnknown === bestPlan.feeUnknown && plan.grand < bestPlan.grand)) {
       bestPlan = plan;
     }
@@ -1623,6 +1786,32 @@ function renderBasketComparison() {
   }
 
   const labelFor = (sh) => `${SITE_NAMES[sh.site] || sh.site}${sh.shop ? ` (${sh.shop})` : ''}`;
+  const applyAssignments = (assignments, toastMsg) => {
+    let changed = 0;
+    for (const { id, offer } of assignments) {
+      if (!offer) continue;
+      const target = state.cart.find((c) => c.id === id && !c.checked);
+      if (!target) continue;
+      target.site = offer.site;
+      target.shop = offer.shop || '';
+      target.price = offer.final;
+      if (offer.old) target.old = offer.old;
+      if (offer.discountPct) target.discountPct = offer.discountPct;
+      if (offer.deliveryFee !== null && offer.deliveryFee !== undefined) target.deliveryFee = offer.deliveryFee;
+      if (offer.deliveryTime !== null && offer.deliveryTime !== undefined) target.deliveryTime = offer.deliveryTime;
+      if (offer.deliveryTimeText) target.deliveryTimeText = offer.deliveryTimeText;
+      if (offer.url) target.url = safeUrl(offer.url);
+      target.isAmazing = Boolean(offer.isAmazing);
+      changed++;
+    }
+    if (changed) {
+      saveJson(CART_KEY, state.cart);
+      updateCounts();
+      renderCart();
+      showToast(toastMsg);
+    }
+  };
+
   const planDiff = bestPlan && !bestPlan.feeUnknown && currentFeeKnown ? currentGrand - bestPlan.grand : 0;
   const planDiffersFromCurrent = Boolean(
     bestPlan &&
@@ -1652,6 +1841,15 @@ function renderBasketComparison() {
         <button id="applyOptimalCartBtn" class="btn primary btn-sm" type="button">اعمال ترکیب بهینه</button>
       </div>
     `;
+  } else if (bestPlan && !planDiffersFromCurrent) {
+    optHtml = `
+      <div class="cart-opt-box optimal">
+        <div class="cart-opt-head">
+          <span>${icon('checkCircle', 14)} سبد فعلی شما اقتصادی‌ترین ترکیب است</span>
+          <span>${fmt(currentGrand)} تومان</span>
+        </div>
+      </div>
+    `;
   }
 
   const warnHtml = amazingWarnings.length
@@ -1660,16 +1858,34 @@ function renderBasketComparison() {
 
   box.classList.remove('hidden');
   box.innerHTML = `
-    <div class="basket-compare-title">${icon('scale', 16)}<span>مقایسه سبد بر اساس فروشگاه</span></div>
+    <div class="basket-compare-title">${icon('scale', 16)}<span>مقایسه هوشمند سبد بر اساس فروشگاه</span></div>
     ${rows
       .map((r) => {
         const feeText = r.deliveryFee === 0 ? 'ارسال رایگان' : r.deliveryFee > 0 ? `+ ${fmt(r.deliveryFee)} ارسال` : 'ارسال نامشخص';
         const grand = r.total + (r.deliveryFee ?? 0);
         const shopSuffix = r.shop ? ` · ${escapeHtml(r.shop)}` : '';
+        const isFull = r.items === pending.length;
+        const isBestSingle = Boolean(bestSingle && bestSingle.shops[0].key === r.key);
+        const minGap = r.minOrder && r.total < r.minOrder ? r.minOrder - r.total : 0;
+        const pct = Math.round((r.items / pending.length) * 100);
         return `
-          <div class="basket-row">
-            <span class="other-site ${r.site}">${escapeHtml(SITE_NAMES[r.site] || r.site)}${shopSuffix} (${faNum(r.items)} از ${faNum(pending.length)} کالا)</span>
-            <span><small class="hint">${feeText}</small> <strong>${fmt(grand)} تومان</strong></span>
+          <div class="basket-row-wrap${isBestSingle ? ' is-best-single' : ''}">
+            <div class="basket-row">
+              <span class="basket-row-name">
+                <span class="other-site ${r.site}">${escapeHtml(SITE_NAMES[r.site] || r.site)}${shopSuffix}</span>
+                <span class="basket-coverage">${faNum(r.items)} از ${faNum(pending.length)} کالا (${faNum(pct)}٪)</span>
+                ${isBestSingle ? '<span class="basket-best-badge">بهترین یکجا</span>' : ''}
+              </span>
+              <span class="basket-row-total"><small class="hint">${feeText}</small> <strong>${fmt(grand)} تومان</strong></span>
+            </div>
+            ${
+              minGap > 0 || isFull
+                ? `<div class="basket-row-foot">
+                    ${minGap > 0 ? `<span class="basket-minorder-warn">حداقل سفارش ${fmt(r.minOrder)} تومان (${fmt(minGap)} کم است)</span>` : '<span></span>'}
+                    ${isFull ? `<button type="button" class="btn ghost btn-xs basket-pick-btn" data-pick-shop="${escapeHtml(r.key)}">انتخاب کل سبد از اینجا</button>` : ''}
+                  </div>`
+                : ''
+            }
           </div>
         `;
       })
@@ -1680,29 +1896,20 @@ function renderBasketComparison() {
 
   $('applyOptimalCartBtn')?.addEventListener('click', () => {
     if (!bestPlan) return;
-    let changed = 0;
-    for (const { id, offer } of bestPlan.assignments) {
-      if (!offer) continue;
-      const target = state.cart.find((c) => c.id === id && !c.checked);
-      if (!target) continue;
-      target.site = offer.site;
-      target.shop = offer.shop || '';
-      target.price = offer.final;
-      if (offer.old) target.old = offer.old;
-      if (offer.discountPct) target.discountPct = offer.discountPct;
-      if (offer.deliveryFee !== null && offer.deliveryFee !== undefined) target.deliveryFee = offer.deliveryFee;
-      if (offer.deliveryTime !== null && offer.deliveryTime !== undefined) target.deliveryTime = offer.deliveryTime;
-      if (offer.deliveryTimeText) target.deliveryTimeText = offer.deliveryTimeText;
-      if (offer.url) target.url = safeUrl(offer.url);
-      target.isAmazing = Boolean(offer.isAmazing);
-      changed++;
-    }
-    if (changed) {
-      saveJson(CART_KEY, state.cart);
-      updateCounts();
-      renderCart();
-      showToast(planDiff > 0 ? `ترکیب بهینه اعمال شد (${fmt(planDiff)} تومان صرفه‌جویی!)` : 'ترکیب بهینه سبد اعمال شد');
-    }
+    applyAssignments(
+      bestPlan.assignments,
+      planDiff > 0 ? `ترکیب بهینه اعمال شد (${fmt(planDiff)} تومان صرفه‌جویی!)` : 'ترکیب بهینه سبد اعمال شد',
+    );
+  });
+
+  box.querySelectorAll('[data-pick-shop]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.pickShop;
+      const shop = perShop.get(key);
+      if (!shop) return;
+      const assignments = itemMaps.map(({ item, map }) => ({ id: item.id, offer: map.get(key) })).filter((a) => Boolean(a.offer));
+      applyAssignments(assignments, `کل سبد به ${labelFor(shop)} منتقل شد`);
+    });
   });
 }
 
@@ -3429,12 +3636,35 @@ function downloadAndInstallApk(url) {
   });
 }
 
-function setUpdateStatus(text, type = 'info') {
-  const statusBox = $('updateCheckStatus');
-  if (!statusBox) return;
-  statusBox.hidden = false;
-  statusBox.className = `update-check-status ${type}`;
-  statusBox.textContent = text;
+let latestUpdateInfo = null;
+
+function setUpdateIndicators(hasUpdate, label = 'بررسی نسخه جدید') {
+  const sidebarBtn = $('sidebarUpdateBtn');
+  const sidebarLabel = $('sidebarUpdateLabel');
+  const sidebarDot = $('sidebarUpdateDot');
+  const menuDot = $('sidebarUpdateMenuDot');
+  const headerDot = $('headerUpdateDot');
+  const headerBtn = $('headerUpdateBtn');
+  if (sidebarBtn) sidebarBtn.classList.toggle('has-update', !!hasUpdate);
+  if (sidebarLabel) sidebarLabel.textContent = label;
+  if (sidebarDot) sidebarDot.hidden = !hasUpdate;
+  if (menuDot) menuDot.hidden = !hasUpdate;
+  if (headerDot) headerDot.hidden = !hasUpdate;
+  if (headerBtn) {
+    headerBtn.title = hasUpdate ? label : 'بررسی نسخه جدید';
+    headerBtn.setAttribute('aria-label', hasUpdate ? label : 'بررسی نسخه جدید');
+  }
+}
+
+function setUpdateStatus(text, type = 'info', html = null) {
+  for (const id of ['updateCheckStatus', 'sidebarUpdateStatus']) {
+    const statusBox = $(id);
+    if (!statusBox) continue;
+    statusBox.hidden = false;
+    statusBox.className = `update-check-status ${type}${id === 'sidebarUpdateStatus' ? ' sidebar-update-status' : ''}`;
+    if (html !== null) statusBox.innerHTML = html;
+    else statusBox.textContent = text;
+  }
 }
 
 // In the Android app, download the APK inside the app and open the system installer.
@@ -3484,21 +3714,22 @@ async function fetchUpdateInfo(force = false) {
 }
 
 async function checkForUpdates(manual = false) {
-  const statusBox = $('updateCheckStatus');
   const btn = $('checkUpdateBtn');
-  if (manual && statusBox) {
-    statusBox.hidden = false;
-    statusBox.className = 'update-check-status info';
-    statusBox.textContent = 'در حال بررسی آخرین نسخه در گیت‌هاب…';
+  const sidebarBtn = $('sidebarUpdateBtn');
+  const headerBtn = $('headerUpdateBtn');
+  if (manual) {
+    setUpdateStatus('در حال بررسی آخرین نسخه در گیت‌هاب…', 'info');
+    if (btn) btn.disabled = true;
+    if (sidebarBtn) sidebarBtn.disabled = true;
+    if (headerBtn) headerBtn.disabled = true;
   }
-  if (manual && btn) btn.disabled = true;
   try {
     const res = await fetchUpdateInfo(manual);
     if (!res?.ok) {
-      if (manual && statusBox) {
-        statusBox.hidden = false;
-        statusBox.className = 'update-check-status error';
-        statusBox.textContent = res?.message || 'بررسی نسخه جدید ناموفق بود.';
+      const msg = res?.message || 'بررسی نسخه جدید ناموفق بود.';
+      if (manual) {
+        setUpdateStatus(msg, 'error');
+        showToast(msg);
       }
       return;
     }
@@ -3508,15 +3739,14 @@ async function checkForUpdates(manual = false) {
     const downloadUrl = safeUrl(res.apkUrl || res.htmlUrl);
     if (isNewer) {
       const apkDirect = !!(canInstallApkInApp() && safeUrl(res.apkUrl));
+      latestUpdateInfo = { version: remoteVer, url: downloadUrl, apkDirect };
+      setUpdateIndicators(true, `دریافت نسخه ${faNum(remoteVer)}`);
       const actionLabel = apkDirect ? 'دریافت و نصب نسخه جدید' : `دانلود ${escapeHtml(res.apkName || 'نسخه جدید')}`;
-      if (statusBox) {
-        statusBox.hidden = false;
-        statusBox.className = 'update-check-status ok';
-        statusBox.innerHTML = `نسخه جدید <b>${escapeHtml(res.latestTag || remoteVer)}</b> در دسترس است (نسخه فعلی: ${escapeHtml(localVer)}).` +
-          (downloadUrl
-            ? `<br><a href="${escapeHtml(downloadUrl)}"${apkDirect ? ' data-apk-install="1"' : ' target="_blank" rel="noopener noreferrer"'}>${icon('download', 15)} ${actionLabel}</a>`
-            : '');
-      }
+      const html = `نسخه جدید <b>${escapeHtml(res.latestTag || remoteVer)}</b> در دسترس است (نسخه فعلی: ${escapeHtml(localVer)}).` +
+        (downloadUrl
+          ? `<br><a href="${escapeHtml(downloadUrl)}"${apkDirect ? ' data-apk-install="1"' : ' target="_blank" rel="noopener noreferrer"'}>${icon('download', 15)} ${actionLabel}</a>`
+          : '');
+      setUpdateStatus('', 'ok', html);
       const banner = $('updateBanner');
       const bannerText = $('updateBannerText');
       const bannerLink = $('updateBannerLink');
@@ -3535,19 +3765,28 @@ async function checkForUpdates(manual = false) {
         }
         banner.hidden = false;
       }
-    } else if (manual && statusBox) {
-      statusBox.hidden = false;
-      statusBox.className = 'update-check-status ok';
-      statusBox.textContent = `شما از آخرین نسخه برنامه (${faNum(localVer)}) استفاده می‌کنید.`;
+      if (manual) showToast(`نسخه جدید (${faNum(remoteVer)}) آماده دریافت است`);
+    } else {
+      latestUpdateInfo = null;
+      setUpdateIndicators(false);
+      if (manual) {
+        const msg = `شما از آخرین نسخه برنامه (${faNum(localVer)}) استفاده می‌کنید.`;
+        setUpdateStatus(msg, 'ok');
+        showToast(msg);
+      }
     }
   } catch (err) {
-    if (manual && statusBox) {
-      statusBox.hidden = false;
-      statusBox.className = 'update-check-status error';
-      statusBox.textContent = err?.message || 'خطا در بررسی نسخه جدید.';
+    const msg = err?.message || 'خطا در بررسی نسخه جدید.';
+    if (manual) {
+      setUpdateStatus(msg, 'error');
+      showToast(msg);
     }
   } finally {
-    if (manual && btn) btn.disabled = false;
+    if (manual) {
+      if (btn) btn.disabled = false;
+      if (sidebarBtn) sidebarBtn.disabled = false;
+      if (headerBtn) headerBtn.disabled = false;
+    }
   }
 }
 
@@ -3559,6 +3798,7 @@ function showWebUpdateBanner() {
   const reloadBtn = $('webUpdateReloadBtn');
   const downloadLink = $('updateBannerLink');
   if (!banner || !bannerText) return;
+  setUpdateIndicators(true, 'به‌روزرسانی وب');
   bannerText.textContent = 'نسخه جدید وب تخفیف‌یاب آماده است؛ برای استفاده، روی «به‌روزرسانی» بزنید.';
   if (reloadBtn) reloadBtn.hidden = false;
   if (downloadLink) downloadLink.hidden = true;
@@ -4293,6 +4533,7 @@ function normalizeStoreQuery(s) {
 function syncStoreFilterUI() {
   const bar = $('storeFilterBar');
   if (bar) bar.classList.toggle('hidden', state.mode !== 'stores');
+  $('results')?.classList.toggle('stores-view', state.mode === 'stores');
   const input = $('storeFilterInput');
   if (input && document.activeElement !== input && input.value !== state.storeFilterText) {
     input.value = state.storeFilterText;
@@ -4302,10 +4543,49 @@ function syncStoreFilterUI() {
     openChip.classList.toggle('active', !!state.storeOpenOnly);
     openChip.setAttribute('aria-pressed', state.storeOpenOnly ? 'true' : 'false');
   }
+  const sortSel = $('storeSortSelect');
+  if (sortSel && sortSel.value !== (state.storeSort || 'default')) {
+    sortSel.value = state.storeSort || 'default';
+  }
+}
+
+function storeScopedLocations(store) {
+  return (store.locations || []).filter((l) => state.storeFilter === 'all' || l.addressId === state.storeFilter);
+}
+
+function storeSortMetric(store, mode) {
+  const locs = storeScopedLocations(store);
+  if (mode === 'rating') {
+    const r = Number(store.rating);
+    return Number.isFinite(r) && r > 0 ? r : -Infinity;
+  }
+  const field = mode === 'distance' ? 'distanceKm' : mode === 'delivery' ? 'deliveryFee' : mode === 'time' ? 'deliveryTime' : '';
+  if (!field) return Infinity;
+  let best = Infinity;
+  for (const l of locs) {
+    if (l[field] === null || l[field] === undefined || l[field] === '') continue;
+    const v = Number(l[field]);
+    if (Number.isFinite(v) && v >= 0 && v < best) best = v;
+  }
+  return best;
+}
+
+function sortStores(stores) {
+  const mode = state.storeSort || 'default';
+  if (mode === 'default' || stores.length < 2) return stores;
+  return [...stores].sort((a, b) => {
+    const aOpen = storeScopedLocations(a).some((l) => l.open !== false);
+    const bOpen = storeScopedLocations(b).some((l) => l.open !== false);
+    if (aOpen !== bOpen) return aOpen ? -1 : 1;
+    const av = storeSortMetric(a, mode);
+    const bv = storeSortMetric(b, mode);
+    if (mode === 'rating') return bv - av;
+    return av - bv;
+  });
 }
 
 function storeMatchesFilters(store) {
-  const scopedLocs = (store.locations || []).filter((l) => state.storeFilter === 'all' || l.addressId === state.storeFilter);
+  const scopedLocs = storeScopedLocations(store);
   if (state.storeFilter !== 'all' && !scopedLocs.length) return false;
   if (state.filters.freeDeliveryOnly && !scopedLocs.some((l) => l.deliveryFee === 0)) return false;
   if (state.storeOpenOnly && !scopedLocs.some((l) => l.open !== false)) return false;
@@ -4319,9 +4599,26 @@ function storeMatchesFilters(store) {
   return true;
 }
 
+function cleanStoreSubtitle(raw) {
+  if (!raw) return '';
+  const junk = /^(fixme|todo|tbd|n\/a|none|null|undefined|-+|\.+)$/i;
+  const seen = new Set();
+  const parts = [];
+  for (const part of String(raw).split(/[·|•]+/)) {
+    const clean = part.trim();
+    if (!clean || junk.test(clean)) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(clean);
+  }
+  return parts.join(' · ');
+}
+
 function renderStores(data, opts = {}) {
   const box = $('results');
   box.innerHTML = '';
+  box.classList.add('stores-view');
   state.storeData = data;
   syncStoreFilterUI();
   state.feedTitle = data.title || 'فروشگاه‌های منطقه شما';
@@ -4362,7 +4659,7 @@ function renderStores(data, opts = {}) {
     box.appendChild(chips);
   }
 
-  const stores = (data.stores || []).filter(storeMatchesFilters);
+  const stores = sortStores((data.stores || []).filter(storeMatchesFilters));
 
   if (!stores.length) {
     const hasFilters =
@@ -4430,17 +4727,21 @@ function renderStoreCard(store, addresses) {
   title.textContent = store.title;
   info.appendChild(title);
 
-  if (store.subtitle) {
+  const cleanSub = cleanStoreSubtitle(store.subtitle);
+  if (cleanSub) {
     const sub = document.createElement('div');
     sub.className = 'store-sub';
-    sub.textContent = store.subtitle;
+    sub.textContent = cleanSub;
     info.appendChild(sub);
   }
   if (store.labels?.length) {
-    const labels = document.createElement('div');
-    labels.className = 'store-labels';
-    labels.innerHTML = store.labels.map((l) => `<span class="store-label-chip">${escapeHtml(l)}</span>`).join('');
-    info.appendChild(labels);
+    const cleanLabels = [...new Set(store.labels.map((l) => String(l || '').trim()).filter(Boolean))];
+    if (cleanLabels.length) {
+      const labels = document.createElement('div');
+      labels.className = 'store-labels';
+      labels.innerHTML = cleanLabels.map((l) => `<span class="store-label-chip">${escapeHtml(l)}</span>`).join('');
+      info.appendChild(labels);
+    }
   }
   head.append(avatar, info);
   card.appendChild(head);
@@ -4458,7 +4759,7 @@ function renderStoreCard(store, addresses) {
     row.appendChild(label);
     if (!loc) {
       const na = document.createElement('div');
-      na.style.cssText = 'font-size:11.5px';
+      na.className = 'store-addr-na';
       na.textContent = 'در این آدرس سرویس نمی‌دهد';
       row.appendChild(na);
     } else {
@@ -4471,9 +4772,9 @@ function renderStoreCard(store, addresses) {
       else if (loc.deliveryFee != null) chips.push(`<span class="cond-chip">${icon('truck', 12)} ارسال ${fmt(loc.deliveryFee)} تومان</span>`);
       if (loc.deliveryTimeText) chips.push(`<span class="cond-chip">${icon('clock', 12)} ${escapeHtml(loc.deliveryTimeText)}</span>`);
       else if (loc.deliveryTime) chips.push(`<span class="cond-chip">${icon('clock', 12)} حدود ${faNum(loc.deliveryTime)} دقیقه</span>`);
-      if (loc.minOrder) chips.push(`<span class="cond-chip">حداقل سفارش ${fmt(loc.minOrder)} تومان</span>`);
+      if (loc.minOrder) chips.push(`<span class="cond-chip">حداقل ${fmt(loc.minOrder)} تومان</span>`);
       if (loc.distanceKm != null) chips.push(`<span class="cond-chip">فاصله ${faNum(Number(loc.distanceKm).toLocaleString('fa-IR', { maximumFractionDigits: 1 }))} کیلومتر</span>`);
-      if (loc.serviceFee) chips.push(`<span class="cond-chip">هزینه سرویس ${fmt(loc.serviceFee)} تومان</span>`);
+      if (loc.serviceFee) chips.push(`<span class="cond-chip">سرویس ${fmt(loc.serviceFee)} تومان</span>`);
       if (loc.packagingFee) chips.push(`<span class="cond-chip">بسته‌بندی ${fmt(loc.packagingFee)} تومان</span>`);
       if (loc.note) chips.push(`<span class="cond-chip note">${escapeHtml(loc.note)}</span>`);
       cond.innerHTML = chips.join('');
@@ -4484,14 +4785,14 @@ function renderStoreCard(store, addresses) {
   card.appendChild(addrRows);
 
   const actions = document.createElement('div');
-  actions.className = 'store-card-actions';
+  const siteUrl = safeUrl(store.url);
+  actions.className = `store-card-actions${siteUrl ? '' : ' single'}`;
   const viewBtn = document.createElement('button');
   viewBtn.type = 'button';
   viewBtn.className = 'btn primary btn-sm';
   viewBtn.innerHTML = `${icon('store', 14)}<span>مشاهده کالاها</span>`;
   viewBtn.addEventListener('click', () => openStoreModal(store, preferredStoreAddress(store)));
   actions.appendChild(viewBtn);
-  const siteUrl = safeUrl(store.url);
   if (siteUrl) {
     const a = document.createElement('a');
     a.className = 'btn ghost btn-sm';
@@ -4505,6 +4806,26 @@ function renderStoreCard(store, addresses) {
   return card;
 }
 
+function syncStoreModalToolbar(v) {
+  const dChip = $('storeModalDiscountChip');
+  if (dChip) {
+    dChip.classList.toggle('active', !!v?.filterDiscounted);
+    dChip.setAttribute('aria-pressed', v?.filterDiscounted ? 'true' : 'false');
+  }
+  const aChip = $('storeModalAmazingChip');
+  if (aChip) {
+    aChip.classList.toggle('active', !!v?.filterAmazing);
+    aChip.setAttribute('aria-pressed', v?.filterAmazing ? 'true' : 'false');
+  }
+  const sChip = $('storeModalInStockChip');
+  if (sChip) {
+    sChip.classList.toggle('active', !!v?.filterInStock);
+    sChip.setAttribute('aria-pressed', v?.filterInStock ? 'true' : 'false');
+  }
+  const sortSel = $('storeModalSort');
+  if (sortSel) sortSel.value = v?.sort || 'default';
+}
+
 function openStoreModal(store, addressId) {
   const loc = (store.locations || []).find((l) => l.addressId === addressId) || (store.locations || [])[0];
   state.storeView = {
@@ -4512,6 +4833,11 @@ function openStoreModal(store, addressId) {
     addressId: addressId || loc?.addressId || '',
     addressLabel: loc?.addressLabel || '',
     query: '',
+    localFilter: '',
+    filterDiscounted: false,
+    filterAmazing: false,
+    filterInStock: false,
+    sort: 'default',
     category: '',
     supportsAll: false,
     page: 1,
@@ -4527,6 +4853,8 @@ function openStoreModal(store, addressId) {
   $('storeCategories').innerHTML = '';
   $('storeCategories').classList.add('hidden');
   $('storeMoreBtn').classList.add('hidden');
+  if ($('storeModalCount')) $('storeModalCount').textContent = '';
+  syncStoreModalToolbar(state.storeView);
   $('storeProducts').innerHTML = '<div class="store-empty">در حال دریافت کالاها…</div>';
   openModal('storeModal');
   loadStoreContent(true);
@@ -4619,6 +4947,7 @@ function renderStoreCategories(v) {
     b.addEventListener('click', () => {
       v.category = id;
       v.query = '';
+      v.localFilter = '';
       $('storeSearchInput').value = '';
       loadStoreContent(true);
     });
@@ -4630,13 +4959,38 @@ function renderStoreCategories(v) {
 
 function renderStoreProducts(v) {
   const box = $('storeProducts');
+  const countEl = $('storeModalCount');
   box.innerHTML = '';
+  syncStoreModalToolbar(v);
   if (!v.products.length) {
+    if (countEl) countEl.textContent = '';
     box.innerHTML = `<div class="store-empty">کالایی برای نمایش پیدا نشد${v.query ? ' — عبارت دیگری را امتحان کنید' : ''}.</div>`;
     $('storeMoreBtn').classList.add('hidden');
     return;
   }
-  for (const o of v.products) {
+  const lf = normalizeStoreQuery(v.localFilter || '');
+  let items = v.products.filter((o) => {
+    if (v.filterDiscounted && !(Number(o.discountPct || 0) > 0)) return false;
+    if (v.filterAmazing && !o.isAmazing) return false;
+    if (v.filterInStock && o.inStock === false) return false;
+    if (lf && !normalizeStoreQuery(o.title || '').includes(lf)) return false;
+    return true;
+  });
+  if (v.sort === 'price_asc') items = [...items].sort((a, b) => Number(a.final || 0) - Number(b.final || 0));
+  else if (v.sort === 'price_desc') items = [...items].sort((a, b) => Number(b.final || 0) - Number(a.final || 0));
+  else if (v.sort === 'discount') items = [...items].sort((a, b) => Number(b.discountPct || 0) - Number(a.discountPct || 0));
+
+  if (countEl) {
+    countEl.textContent = items.length === v.products.length
+      ? `${faNum(v.products.length)} کالا`
+      : `${faNum(items.length)} از ${faNum(v.products.length)} کالا`;
+  }
+  if (!items.length) {
+    box.innerHTML = `<div class="store-empty">با فیلترهای فعلی کالایی نمایش داده نمی‌شود — فیلترها را تغییر دهید.</div>`;
+    $('storeMoreBtn').classList.toggle('hidden', !v.hasMore);
+    return;
+  }
+  for (const o of items) {
     const row = document.createElement('div');
     row.className = 'store-product';
     const thumb = document.createElement('div');
@@ -4686,11 +5040,140 @@ function renderStoreProducts(v) {
   $('storeMoreBtn').classList.toggle('hidden', !v.hasMore);
 }
 
+function openCompareOffersModal(group) {
+  const titleEl = $('compareOffersTitle');
+  const headEl = $('compareOffersHead');
+  const listEl = $('compareOffersList');
+  if (!headEl || !listEl || !group) return;
+
+  const offers = [...(group.offers || [])].sort((a, b) => Number(a.final || 0) - Number(b.final || 0));
+  const bestOffer = group.best || offers[0];
+  const minFinal = offers.length ? Number(offers[0].final || 0) : 0;
+  const siteCount = new Set(offers.map((o) => o.site).filter(Boolean)).size;
+
+  if (titleEl) titleEl.textContent = `مقایسه ${faNum(offers.length)} پیشنهاد`;
+
+  const thumbUrl = optimizeImageUrl(group.image || bestOffer?.image);
+  headEl.innerHTML = '';
+  const thumbWrap = document.createElement('div');
+  thumbWrap.className = 'compare-offers-thumb';
+  if (thumbUrl) {
+    const img = document.createElement('img');
+    img.src = thumbUrl;
+    img.alt = group.title || '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => {
+      img.remove();
+      thumbWrap.innerHTML = icon('imageOff', 22);
+    });
+    thumbWrap.appendChild(img);
+  } else {
+    thumbWrap.innerHTML = icon('imageOff', 22);
+  }
+  const headInfo = document.createElement('div');
+  headInfo.className = 'compare-offers-head-info';
+  headInfo.innerHTML = `
+    <div class="compare-offers-product">${escapeHtml(group.title || '')}</div>
+    <div class="compare-offers-summary">${faNum(offers.length)} پیشنهاد${siteCount > 1 ? ` از ${faNum(siteCount)} سایت` : ''}${minFinal > 0 ? ` · از ${fmt(minFinal)} تومان` : ''}</div>
+  `;
+  headEl.append(thumbWrap, headInfo);
+
+  const histEl = $('compareOffersHistory');
+  if (histEl) {
+    const histKey = group.canonicalKey || groupKey(group);
+    const summary = buildPriceHistorySummary(histKey, bestOffer?.final || 0);
+    if (summary) {
+      histEl.innerHTML = renderPriceHistoryPanelHtml(summary, 'نمودار و آمار تاریخچه قیمت');
+      histEl.classList.remove('hidden');
+    } else {
+      histEl.innerHTML = '';
+      histEl.classList.add('hidden');
+    }
+  }
+
+  listEl.innerHTML = '';
+  for (const o of offers) {
+    const row = document.createElement('div');
+    const isBest = o === bestOffer;
+    const isCheap = Number(o.final || 0) === minFinal && offers.length > 1;
+    row.className = `compare-offer-row${isBest ? ' is-best' : ''}`;
+
+    const top = document.createElement('div');
+    top.className = 'compare-offer-top';
+    const badges = [];
+    if (isBest) badges.push('<span class="compare-offer-badge best">بهترین تخفیف</span>');
+    if (isCheap && !isBest) badges.push('<span class="compare-offer-badge cheap">ارزان‌ترین</span>');
+    else if (isCheap && isBest) badges.push('<span class="compare-offer-badge cheap">ارزان‌ترین</span>');
+    top.innerHTML = `
+      <span class="other-site ${escapeHtml(o.site || '')}">${escapeHtml(SITE_NAMES[o.site] || o.site || '')}</span>
+      <span class="compare-offer-shop">${escapeHtml(o.shop || '')}</span>
+      <div class="compare-offer-badges">${badges.join('')}</div>
+    `;
+
+    const meta = document.createElement('div');
+    meta.className = 'compare-offer-meta';
+    const mParts = [];
+    if (state.multiAddress && o.addressLabel) {
+      mParts.push(`<span>${icon('pin', 12)} ${escapeHtml(o.addressLabel)}</span>`);
+    }
+    if (o.deliveryFee === 0) {
+      mParts.push(`<span class="free">${icon('truck', 12)} ارسال رایگان</span>`);
+    } else if (o.deliveryFee > 0) {
+      mParts.push(`<span>${icon('truck', 12)} ارسال ${fmt(o.deliveryFee)} تومان</span>`);
+    }
+    if (o.deliveryTimeText) {
+      mParts.push(`<span>${icon('clock', 12)} ${escapeHtml(o.deliveryTimeText)}</span>`);
+    } else if (o.deliveryTime) {
+      mParts.push(`<span>${icon('clock', 12)} حدود ${faNum(o.deliveryTime)} دقیقه</span>`);
+    }
+    if (mParts.length) meta.innerHTML = mParts.join('');
+
+    const bottom = document.createElement('div');
+    bottom.className = 'compare-offer-bottom';
+    const priceWrap = document.createElement('div');
+    priceWrap.className = 'compare-offer-price-wrap';
+    priceWrap.innerHTML = `
+      <span class="compare-offer-price">${fmt(o.final)} <small>تومان</small></span>
+      ${o.old ? `<span class="compare-offer-old">${fmt(o.old)}</span>` : ''}
+      ${o.discountPct > 0 ? `<span class="compare-offer-pct">${faNum(o.discountPct)}٪</span>` : ''}
+    `;
+
+    const oUrl = safeUrl(o.url);
+    const link = document.createElement(oUrl ? 'a' : 'span');
+    link.className = `btn ${oUrl ? 'primary' : 'ghost'} btn-sm compare-offer-link`;
+    link.innerHTML = `<span>مشاهده</span>${icon('external', 13)}`;
+    if (oUrl) {
+      link.href = oUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.addEventListener('click', (e) => {
+        if (isNativeAndroid()) {
+          e.preventDefault();
+          openExternal(oUrl);
+        }
+      });
+    } else {
+      link.setAttribute('aria-disabled', 'true');
+    }
+
+    bottom.append(priceWrap, link);
+    row.append(top);
+    if (mParts.length) row.append(meta);
+    row.append(bottom);
+    listEl.appendChild(row);
+  }
+
+  openModal('compareOffersModal');
+}
+
 function renderCard(group) {
   const best = group.best;
+  const item = itemFromGroup(group);
   const card = document.createElement('article');
   card.className = 'card';
   card.dataset.key = groupKey(group);
+  card.dataset.itemId = item.id || '';
   card.dataset.discount = String(best.discountPct || 0);
   card.dataset.price = String(best.final || 0);
   card.dataset.distance = best.distanceKm !== null && best.distanceKm !== undefined ? String(best.distanceKm) : '';
@@ -4737,6 +5220,14 @@ function renderCard(group) {
     valFlag.innerHTML = `${icon('star', 12)}<span>ارزش خرید</span>`;
     thumb.appendChild(valFlag);
   }
+
+  const statusBadges = document.createElement('div');
+  statusBadges.className = 'thumb-status-badges';
+  statusBadges.dataset.statusId = item.id || '';
+  const statusHtml = cardStatusBadgesMarkup(item.id);
+  statusBadges.innerHTML = statusHtml;
+  statusBadges.classList.toggle('hidden', !statusHtml);
+  thumb.appendChild(statusBadges);
   card.appendChild(thumb);
 
   // Body
@@ -4747,7 +5238,7 @@ function renderCard(group) {
   kicker.className = 'card-kicker';
   const kParts = [`<span class="store-label">${escapeHtml(SITE_NAMES[best.site] || best.site)}</span>`];
   if (best.shop) kParts.push(`<span class="kicker-sep" aria-hidden="true">·</span><span class="kicker-shop" title="${escapeHtml(best.shop)}">${escapeHtml(best.shop)}</span>`);
-  if (group.shopCount > 1) kParts.push(`<span class="kicker-sep" aria-hidden="true">·</span><span class="kicker-count">${faNum(group.shopCount)} پیشنهاد</span>`);
+  if (group.shopCount > 1) kParts.push(`<span class="kicker-sep" aria-hidden="true">·</span><span class="kicker-count has-multi">${faNum(group.shopCount)} پیشنهاد</span>`);
   kicker.innerHTML = kParts.join('');
   body.appendChild(kicker);
 
@@ -4822,8 +5313,6 @@ function renderCard(group) {
     tc.textContent = best.deliveryFee === 0 ? `هزینه کل (ارسال رایگان): ${fmt(sum)} تومان` : `هزینه کل با ارسال: ${fmt(sum)} تومان`;
     bottom.appendChild(tc);
   }
-
-  const item = itemFromGroup(group);
 
   // Per-product secondary action buttons
   const provInfo = currentProvinceInfo();
@@ -4911,49 +5400,19 @@ function renderCard(group) {
   footer.append(link, actions);
   bottom.appendChild(footer);
 
-  // Uniform comparison disclosure slot so sibling cards align horizontally
+  // Uniform comparison slot so sibling cards align horizontally
   if (group.offers.length > 1) {
-    const details = document.createElement('details');
-    details.className = 'others';
-    details.open = false;
+    const cmpTrigger = document.createElement('button');
+    cmpTrigger.type = 'button';
+    cmpTrigger.className = 'others compare-offers-trigger';
     const cheapPrice = group.cheapest?.final ? ` · از ${fmt(group.cheapest.final)} تومان` : '';
-    const summary = document.createElement('summary');
-    summary.innerHTML = `<span class="others-summary-text">مقایسه ${faNum(group.offers.length)} پیشنهاد${group.sites.length > 1 ? ` (${faNum(group.sites.length)} سایت)` : ''}${cheapPrice}</span><span class="chev-disclosure">${icon('chevronDown', 15)}</span>`;
-    details.appendChild(summary);
-
-    for (const o of group.offers) {
-      const row = document.createElement('div');
-      row.className = 'other-row';
-      const isBest = o === best;
-      const oUrl = safeUrl(o.url);
-      row.innerHTML = `
-        <span class="other-site ${o.site}">${escapeHtml(SITE_NAMES[o.site] || o.site)}</span>
-        <span class="other-shop">${escapeHtml(o.shop || '')}${isBest ? ' (بهترین تخفیف)' : ''}${
-          state.multiAddress && o.addressLabel ? `<small class="other-address">${escapeHtml(o.addressLabel)}</small>` : ''
-        }</span>
-        ${o.discountPct > 0 ? `<span class="other-pct">${faNum(o.discountPct)}٪</span>` : ''}
-        <span class="other-price">${fmt(o.final)}</span>
-      `;
-      const a = document.createElement(oUrl ? 'a' : 'span');
-      a.className = 'card-link';
-      a.textContent = 'لینک';
-      if (oUrl) {
-        a.href = oUrl;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.addEventListener('click', (e) => {
-          if (isNativeAndroid()) {
-            e.preventDefault();
-            openExternal(oUrl);
-          }
-        });
-      } else {
-        a.setAttribute('aria-disabled', 'true');
-      }
-      row.appendChild(a);
-      details.appendChild(row);
-    }
-    bottom.appendChild(details);
+    cmpTrigger.innerHTML = `<span class="others-summary-text">مقایسه ${faNum(group.offers.length)} پیشنهاد${group.sites.length > 1 ? ` (${faNum(group.sites.length)} سایت)` : ''}${cheapPrice}</span><span class="chev-disclosure">${icon('chevronDown', 15)}</span>`;
+    cmpTrigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openCompareOffersModal(group);
+    });
+    bottom.appendChild(cmpTrigger);
   } else {
     const single = document.createElement('div');
     single.className = 'others others-single';
@@ -5792,6 +6251,20 @@ async function init() {
     setThemeMode(document.documentElement.dataset.theme !== 'dark');
     syncSidebar();
   });
+  const handleQuickUpdateClick = () => {
+    if (!$('webUpdateReloadBtn')?.hidden && !$('updateBanner')?.hidden) {
+      location.reload();
+      return;
+    }
+    if (latestUpdateInfo?.url) {
+      if (latestUpdateInfo.apkDirect) startApkInstall(latestUpdateInfo.url);
+      else openExternal(latestUpdateInfo.url);
+      return;
+    }
+    checkForUpdates(true);
+  };
+  $('sidebarUpdateBtn')?.addEventListener('click', handleQuickUpdateClick);
+  $('headerUpdateBtn')?.addEventListener('click', handleQuickUpdateClick);
   document.querySelectorAll('#sidebar [data-sidebar-action]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const action = btn.dataset.sidebarAction;
@@ -5874,6 +6347,26 @@ async function init() {
     state.storeOpenOnly = !state.storeOpenOnly;
     syncStoreFilterUI();
     if (state.mode === 'stores' && state.storeData) renderStores(state.storeData, { fromCache: true });
+  });
+  $('storeSortSelect')?.addEventListener('change', (e) => {
+    state.storeSort = e.target.value || 'default';
+    if (state.mode === 'stores' && state.storeData) renderStores(state.storeData, { fromCache: true });
+  });
+  document.querySelectorAll('[data-settings-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const target = tabBtn.dataset.settingsTab;
+      if (!target) return;
+      document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+        const active = btn.dataset.settingsTab === target;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.dataset.settingsPanel !== target);
+      });
+      const body = document.querySelector('#accountsModal .settings-sheet-body');
+      if (body) body.scrollTop = 0;
+    });
   });
   $('shareBtn').addEventListener('click', shareCurrent);
   $('refreshBtn').addEventListener('click', () => {
@@ -5969,18 +6462,55 @@ async function init() {
     hideSuggest();
     doSearch();
   });
+  document.querySelectorAll('[data-fav-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.favFilter = btn.dataset.favFilter || 'all';
+      renderFavorites();
+    });
+  });
   $('storeSearchBtn')?.addEventListener('click', () => {
     const v = state.storeView;
     if (!v) return;
     v.query = ($('storeSearchInput')?.value || '').trim();
+    v.localFilter = '';
     v.category = '';
     loadStoreContent(true);
+  });
+  $('storeSearchInput')?.addEventListener('input', (e) => {
+    const v = state.storeView;
+    if (!v) return;
+    v.localFilter = e.target.value || '';
+    renderStoreProducts(v);
   });
   $('storeSearchInput')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       $('storeSearchBtn')?.click();
     }
+  });
+  $('storeModalDiscountChip')?.addEventListener('click', () => {
+    const v = state.storeView;
+    if (!v) return;
+    v.filterDiscounted = !v.filterDiscounted;
+    renderStoreProducts(v);
+  });
+  $('storeModalAmazingChip')?.addEventListener('click', () => {
+    const v = state.storeView;
+    if (!v) return;
+    v.filterAmazing = !v.filterAmazing;
+    renderStoreProducts(v);
+  });
+  $('storeModalInStockChip')?.addEventListener('click', () => {
+    const v = state.storeView;
+    if (!v) return;
+    v.filterInStock = !v.filterInStock;
+    renderStoreProducts(v);
+  });
+  $('storeModalSort')?.addEventListener('change', (e) => {
+    const v = state.storeView;
+    if (!v) return;
+    v.sort = e.target.value || 'default';
+    renderStoreProducts(v);
   });
   $('storeMoreBtn')?.addEventListener('click', () => {
     const v = state.storeView;
