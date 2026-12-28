@@ -623,6 +623,14 @@ export async function nativeApi(path, options = {}) {
   let extra = {};
   let adapterMode = 'deals';
 
+  if (url.searchParams.get('isPro') === '1') extra.isPro = true;
+  if (url.searchParams.get('includeNoDiscount') === '1') extra.includeNoDiscount = true;
+  const sectionParam = String(url.searchParams.get('section') || '').trim();
+  if (sectionParam) extra.section = sectionParam;
+  const businessParam = String(url.searchParams.get('business') || '').trim();
+  if (businessParam) extra.business = businessParam;
+  if (url.searchParams.get('kalabarg') === '1') extra.kalabarg = true;
+
   if (route === 'GET /api/amazing') {
     mode = 'amazing';
     adapterMode = 'amazing';
@@ -632,9 +640,13 @@ export async function nativeApi(path, options = {}) {
     mode = 'search';
     adapterMode = 'search';
     query = String(url.searchParams.get('q') || '').trim();
-    if (query.length < 2) throw new Error('نام کالا را وارد کنید (حداقل ۲ حرف)');
+    if (query.length < 2 && !extra.kalabarg) throw new Error('نام کالا را وارد کنید (حداقل ۲ حرف)');
     const province = String(url.searchParams.get('province') || '').trim().slice(0, 40);
-    title = province ? `ارزان‌ترین‌های استان ${province} برای «${query}»` : `نتیجه جستجو برای «${query}»`;
+    title = extra.kalabarg
+      ? (query.length >= 2 ? `کالابرگی اکالا — «${query}»` : 'کالاهای مشمول کالابرگ (اکالا)')
+      : province
+        ? `ارزان‌ترین‌های استان ${province} برای «${query}»`
+        : `نتیجه جستجو برای «${query}»`;
   } else if (route === 'GET /api/category') {
     const cat = CATEGORIES.find((c) => c.id === url.searchParams.get('id'));
     if (!cat) throw new Error('دسته‌بندی پیدا نشد');
@@ -643,20 +655,23 @@ export async function nativeApi(path, options = {}) {
     const qParam = String(url.searchParams.get('q') || '').trim();
     query = qParam.length >= 2 ? qParam : cat.query;
     title = qParam.length >= 2 ? `دسته‌بندی ${cat.title} — «${qParam}»` : `دسته‌بندی ${cat.title}`;
-    if (cat.business) extra = { business: cat.business };
+    if (cat.business && !extra.business) extra.business = cat.business;
   } else {
     const qParam = String(url.searchParams.get('q') || '').trim();
     if (qParam.length >= 2) {
       adapterMode = 'search';
       query = qParam;
-      title = `پیشنهادهای ویژه — «${qParam}»`;
+      title = extra.kalabarg ? `کالابرگی اکالا — «${qParam}»` : `پیشنهادهای ویژه — «${qParam}»`;
+    } else if (extra.kalabarg) {
+      title = 'کالاهای مشمول کالابرگ (اکالا)';
     }
   }
 
-  const isFlatSearch = mode === 'search' && url.searchParams.get('flat') === '1';
+  const isFlatSearch = mode === 'search' && url.searchParams.get('flat') === '1' && !extra.kalabarg;
+  const effectiveSiteKeys = extra.kalabarg ? ['okala'] : siteKeys;
   const NATIONWIDE_SITES = new Set(['basalam', 'digikala']);
   const tasks = [];
-  for (const key of siteKeys) {
+  for (const key of effectiveSiteKeys) {
     const targetLocs = NATIONWIDE_SITES.has(key) ? [locs[0]] : locs;
     for (const loc of targetLocs) tasks.push({ key, loc });
   }
@@ -666,6 +681,7 @@ export async function nativeApi(path, options = {}) {
           const mod = adapters[key].mod;
           const callOpts = {
             page: 1,
+            ...extra,
             deviceId: s.deviceIds[key],
             onSessionUpdate: (next) => {
               if (next) {

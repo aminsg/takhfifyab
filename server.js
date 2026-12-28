@@ -522,6 +522,27 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { suggestions: list });
   }
 
+  const extractExtraOpts = (searchParams, base = {}) => {
+    const out = { ...base };
+    if (searchParams.get('isPro') === '1') out.isPro = true;
+    if (searchParams.get('includeNoDiscount') === '1') out.includeNoDiscount = true;
+    const section = String(searchParams.get('section') || '').trim();
+    if (section) out.section = section;
+    const business = String(searchParams.get('business') || '').trim();
+    if (business && !out.business) out.business = business;
+    if (searchParams.get('kalabarg') === '1') out.kalabarg = true;
+    return out;
+  };
+  const extraCacheTag = (extra) => {
+    const parts = [];
+    if (extra.isPro) parts.push('pro');
+    if (extra.includeNoDiscount) parts.push('all');
+    if (extra.section) parts.push(`sec=${extra.section}`);
+    if (extra.business) parts.push(`biz=${extra.business}`);
+    if (extra.kalabarg) parts.push('kb');
+    return parts.length ? `:${parts.join('&')}` : '';
+  };
+
   if (route === 'GET /api/deals') {
     const locs = searchLocations();
     const sort = url.searchParams.get('sort') || 'discount';
@@ -529,14 +550,19 @@ async function handleApi(req, res, url) {
     const page = pageParam(url);
     const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `deals:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const extra = extractExtraOpts(url.searchParams);
+    const key = `deals:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${extraCacheTag(extra)}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
     const useSearch = q.length >= 2;
+    const targetSites = extra.kalabarg ? siteKeys.filter((k) => k === 'okala') : siteKeys;
+    const finalSites = targetSites.length ? targetSites : extra.kalabarg ? ['okala'] : siteKeys;
     const { offers, errors, notes, hasMore } = useSearch
-      ? await collectFromSites(siteKeys, 'search', q, locs, page)
-      : await collectFromSites(siteKeys, 'deals', '', locs, page);
-    const title = useSearch ? `پیشنهادهای ویژه — «${q}»` : 'پیشنهادهای ویژه امروز';
+      ? await collectFromSites(finalSites, 'search', q, locs, page, extra)
+      : await collectFromSites(finalSites, 'deals', '', locs, page, extra);
+    const title = extra.kalabarg
+      ? (useSearch ? `کالابرگی اکالا — «${q}»` : 'کالاهای مشمول کالابرگ (اکالا)')
+      : (useSearch ? `پیشنهادهای ویژه — «${q}»` : 'پیشنهادهای ویژه امروز');
     const data = buildResponse({ title, mode: 'deals', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);
     return sendJson(res, 200, data);
@@ -549,10 +575,12 @@ async function handleApi(req, res, url) {
     const page = pageParam(url);
     const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `amazing:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const extra = extractExtraOpts(url.searchParams);
+    const key = `amazing:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${extraCacheTag(extra)}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'amazing', '', locs, page);
+    const targetSites = extra.kalabarg ? ['okala'] : siteKeys;
+    const { offers, errors, notes, hasMore } = await collectFromSites(targetSites, 'amazing', '', locs, page, extra);
     const tokens = q.length >= 2 ? tokenize(q) : [];
     const filtered = tokens.length
       ? offers.filter((o) => {
@@ -568,7 +596,8 @@ async function handleApi(req, res, url) {
 
   if (route === 'GET /api/search') {
     const q = String(url.searchParams.get('q') || '').trim();
-    if (q.length < 2) throw new HttpError('نام کالا را وارد کنید (حداقل ۲ حرف)', 400);
+    const extra = extractExtraOpts(url.searchParams);
+    if (q.length < 2 && !extra.kalabarg) throw new HttpError('نام کالا را وارد کنید (حداقل ۲ حرف)', 400);
     const locs = parseLocsParam(url) || searchLocations();
     const province = String(url.searchParams.get('province') || '').trim().slice(0, 40);
     const sort = url.searchParams.get('sort') || 'discount';
@@ -576,19 +605,22 @@ async function handleApi(req, res, url) {
     const page = pageParam(url);
     const fresh = url.searchParams.get('fresh') === '1';
     const flat = url.searchParams.get('flat') === '1';
-    const key = `search:${q}:${province}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${flat ? ':flat' : ''}`;
+    const key = `search:${q}:${province}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${flat ? ':flat' : ''}${extraCacheTag(extra)}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
+    const targetSites = extra.kalabarg ? ['okala'] : siteKeys;
     const [searchRes, amazingRes] = await Promise.all([
-      collectFromSites(siteKeys, 'search', q, locs, page),
-      flat ? collectFromSites(siteKeys, 'amazing', '', locs, 1) : Promise.resolve(null),
+      collectFromSites(targetSites, 'search', q, locs, page, extra),
+      flat && !extra.kalabarg ? collectFromSites(targetSites, 'amazing', '', locs, 1, extra) : Promise.resolve(null),
     ]);
     const { offers, errors, notes, hasMore } = searchRes;
-    const title = province
-      ? `ارزان‌ترین‌های استان ${province} برای «${q}»`
-      : `نتیجه جستجو برای «${q}»`;
+    const title = extra.kalabarg
+      ? (q.length >= 2 ? `کالابرگی اکالا — «${q}»` : 'کالاهای مشمول کالابرگ (اکالا)')
+      : province
+        ? `ارزان‌ترین‌های استان ${province} برای «${q}»`
+        : `نتیجه جستجو برای «${q}»`;
     const data = buildResponse({ title, mode: 'search', offers, sort, errors, notes, locs, page, hasMore });
-    if (flat) {
+    if (flat && !extra.kalabarg) {
       const merged = mergeFlatProvinceOffers(offers, amazingRes?.offers || [], q);
       data.rawCount = merged.rawCount;
       data.amazingCount = merged.amazingCount;
@@ -630,12 +662,13 @@ async function handleApi(req, res, url) {
     const page = pageParam(url);
     const q = String(url.searchParams.get('q') || '').trim();
     const fresh = url.searchParams.get('fresh') === '1';
-    const key = `category:${cat.id}:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}`;
+    const extra = extractExtraOpts(url.searchParams, cat.business ? { business: cat.business } : {});
+    const key = `category:${cat.id}:${q}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${extraCacheTag(extra)}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
-    const extra = cat.business ? { business: cat.business } : {};
+    const targetSites = extra.kalabarg ? ['okala'] : siteKeys;
     const searchTerm = q.length >= 2 ? q : cat.query;
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', searchTerm, locs, page, extra);
+    const { offers, errors, notes, hasMore } = await collectFromSites(targetSites, 'search', searchTerm, locs, page, extra);
     const title = q.length >= 2 ? `دسته‌بندی ${cat.title} — «${q}»` : `دسته‌بندی ${cat.title}`;
     const data = buildResponse({ title, mode: 'category', offers, sort, errors, notes, locs, page, hasMore });
     cacheSet(key, data);

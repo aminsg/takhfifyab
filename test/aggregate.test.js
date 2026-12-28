@@ -202,3 +202,25 @@ test('sortGroups supports total_cost ordering by product price plus delivery fee
   const sorted = sortGroups(groups, 'total_cost');
   assert.deepEqual(sorted.map((g) => g.id), ['b', 'c', 'a', 'd']);
 });
+
+test('sortGroups total_cost includes serviceFee and packagingFee', () => {
+  const groups = [
+    { id: 'okala_high_fee', best: offer({ id: '1', final: 40000, deliveryFee: 0, serviceFee: 12000, packagingFee: 5000 }) },
+    { id: 'jet_clean', best: offer({ id: '2', final: 45000, deliveryFee: 8000 }) },
+    { id: 'unknown', best: offer({ id: '3', final: 20000, deliveryFee: null }) },
+  ];
+  const sorted = sortGroups(groups, 'total_cost');
+  assert.deepEqual(sorted.map((g) => g.id), ['jet_clean', 'okala_high_fee', 'unknown']);
+});
+
+test('sortGroups remaining_asc sorts lowest positive stock first and unknowns last', () => {
+  const groups = [
+    { id: 'none', best: offer({ id: '1', final: 10000, discountPct: 40, remainingStock: null }) },
+    { id: 'ten', best: offer({ id: '2', final: 10000, discountPct: 10, remainingStock: 10 }) },
+    { id: 'two', best: offer({ id: '3', final: 10000, discountPct: 10, remainingStock: 2 }) },
+    { id: 'zero', best: offer({ id: '4', final: 10000, discountPct: 30, remainingStock: 0 }) },
+  ];
+  const sorted = sortGroups(groups, 'remaining_asc');
+  assert.deepEqual(sorted.map((g) => g.id), ['two', 'ten', 'none', 'zero']);
+});
+

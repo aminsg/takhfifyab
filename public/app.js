@@ -32,6 +32,7 @@ const SORT_OPTIONS = [
   { value: 'price', label: 'ارزان‌ترین' },
   { value: 'total_cost', label: 'کمترین هزینه کل (با ارسال)' },
   { value: 'unit_price', label: 'به‌صرفه‌ترین (هر کیلو/لیتر)' },
+  { value: 'remaining_asc', label: 'رو به اتمام' },
   { value: 'price_desc', label: 'گران‌ترین' },
 ];
 
@@ -199,7 +200,9 @@ const FEED_CACHE_KEY = 'takhfif:feedCache:v2';
 const FEED_CACHE_MAX = 6;
 const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
-const APP_VERSION_FALLBACK = '3.2.0';
+const SNAPP_PRO_KEY = 'takhfif:snappPro';
+const SNAPP_FOOD_ALL_KEY = 'takhfif:snappFoodAll';
+const APP_VERSION_FALLBACK = '3.3.0';
 
 const state = {
   app: null,
@@ -233,6 +236,10 @@ const state = {
   storeFilterText: '',
   storeOpenOnly: false,
   storeSort: 'default',
+  snappPro: false,
+  snappFoodAll: false,
+  kalabargOnly: false,
+  basalamSection: '',
   favFilter: 'all',
   storeData: null,
   storeView: null,
@@ -608,10 +615,23 @@ function itemFromGroup(group) {
     site: b.site,
     shop: b.shop || '',
     deliveryFee: b.deliveryFee ?? null,
+    deliveryDiscount: Number(b.deliveryDiscount) || 0,
+    serviceFee: b.serviceFee ?? null,
+    packagingFee: b.packagingFee ?? null,
+    minOrder: b.minOrder ?? null,
     deliveryTime: b.deliveryTime ?? null,
     deliveryTimeText: b.deliveryTimeText || '',
     isAmazing: Boolean(b.isAmazing),
+    isPro: Boolean(b.isPro),
+    isPersonalized: Boolean(b.isPersonalized),
+    isKalabarg: Boolean(b.isKalabarg),
+    remainingStock: b.remainingStock ?? null,
     orderLimit: b.orderLimit ?? null,
+    coupons: Array.isArray(b.coupons) ? b.coupons.slice(0, 6) : [],
+    bestCoupon: b.bestCoupon || '',
+    amazingSection: b.amazingSection || '',
+    vendorCity: b.vendorCity || '',
+    vendorRating: b.vendorRating ?? null,
     url: safeUrl(b.url),
     address: state.multiAddress && b.addressLabel ? b.addressLabel : '',
     offers: (group.offers || [b]).slice(0, 8).map((o) => ({
@@ -621,10 +641,20 @@ function itemFromGroup(group) {
       old: o.old ?? null,
       discountPct: o.discountPct || 0,
       deliveryFee: o.deliveryFee ?? null,
+      deliveryDiscount: Number(o.deliveryDiscount) || 0,
+      serviceFee: o.serviceFee ?? null,
+      packagingFee: o.packagingFee ?? null,
+      minOrder: o.minOrder ?? null,
       deliveryTime: o.deliveryTime ?? null,
       deliveryTimeText: o.deliveryTimeText || '',
       isAmazing: Boolean(o.isAmazing),
+      isPro: Boolean(o.isPro),
+      isPersonalized: Boolean(o.isPersonalized),
+      isKalabarg: Boolean(o.isKalabarg),
+      remainingStock: o.remainingStock ?? null,
       orderLimit: o.orderLimit ?? null,
+      coupons: Array.isArray(o.coupons) ? o.coupons.slice(0, 6) : [],
+      bestCoupon: o.bestCoupon || '',
       url: safeUrl(o.url),
     })),
   };
@@ -1540,11 +1570,27 @@ function lookupKnownStoreDelivery(site, shopName) {
       (activeAddrId && locs.find((l) => l.addressId === activeAddrId)) ||
       locs[0];
     if (preferred) {
+      const storeCoupons = [];
+      for (const src of [preferred.coupons, s.coupons]) {
+        if (Array.isArray(src)) {
+          for (const c of src) {
+            const label = typeof c === 'string' ? c.trim() : String(c?.title || c?.label || c?.code || '').trim();
+            if (label && !storeCoupons.includes(label)) storeCoupons.push(label);
+          }
+        }
+      }
+      const bestCoupon = String(preferred.bestCoupon || s.bestCoupon || storeCoupons[0] || '').trim();
       return {
         deliveryFee: preferred.deliveryFee !== null && preferred.deliveryFee !== undefined ? Number(preferred.deliveryFee) : null,
+        deliveryDiscount: Number(preferred.deliveryDiscount) || 0,
+        serviceFee: preferred.serviceFee !== null && preferred.serviceFee !== undefined && Number(preferred.serviceFee) > 0 ? Number(preferred.serviceFee) : 0,
+        packagingFee: preferred.packagingFee !== null && preferred.packagingFee !== undefined && Number(preferred.packagingFee) > 0 ? Number(preferred.packagingFee) : 0,
         deliveryTime: preferred.deliveryTime ?? null,
         deliveryTimeText: preferred.deliveryTimeText || '',
         minOrder: preferred.minOrder !== null && preferred.minOrder !== undefined && Number(preferred.minOrder) > 0 ? Number(preferred.minOrder) : null,
+        coupons: storeCoupons.slice(0, 4),
+        bestCoupon,
+        isPro: Boolean(preferred.isPro || s.isPro),
       };
     }
   }
@@ -1607,10 +1653,17 @@ function gatherCartItemCandidates(item) {
     old: item.old ?? null,
     discountPct: item.discountPct || 0,
     deliveryFee: item.deliveryFee ?? null,
+    deliveryDiscount: Number(item.deliveryDiscount) || 0,
+    serviceFee: item.serviceFee ?? null,
+    packagingFee: item.packagingFee ?? null,
+    minOrder: item.minOrder ?? null,
     deliveryTime: item.deliveryTime ?? null,
     deliveryTimeText: item.deliveryTimeText || '',
     isAmazing: Boolean(item.isAmazing),
+    isPro: Boolean(item.isPro),
     orderLimit: item.orderLimit ?? null,
+    coupons: Array.isArray(item.coupons) ? item.coupons : [],
+    bestCoupon: item.bestCoupon || '',
     url: item.url || '',
   });
   const bestByShop = new Map();
@@ -1619,11 +1672,25 @@ function gatherCartItemCandidates(item) {
     const shopName = String(o.shop || '').trim();
     const shopKey = `${o.site}||${shopName}`;
     const prev = bestByShop.get(shopKey);
+    const known = lookupKnownStoreDelivery(o.site, shopName);
     const fee = o.deliveryFee !== null && o.deliveryFee !== undefined && Number.isFinite(Number(o.deliveryFee))
       ? Number(o.deliveryFee)
-      : lookupKnownStoreDeliveryFee(o.site, shopName);
+      : known?.deliveryFee ?? null;
+    const serviceFee = o.serviceFee !== null && o.serviceFee !== undefined && Number.isFinite(Number(o.serviceFee))
+      ? Math.max(0, Number(o.serviceFee))
+      : known?.serviceFee ?? 0;
+    const packagingFee = o.packagingFee !== null && o.packagingFee !== undefined && Number.isFinite(Number(o.packagingFee))
+      ? Math.max(0, Number(o.packagingFee))
+      : known?.packagingFee ?? 0;
     if (!prev || Number(o.final) < Number(prev.final)) {
-      bestByShop.set(shopKey, { ...o, shop: shopName, final: Number(o.final), deliveryFee: fee ?? null });
+      bestByShop.set(shopKey, {
+        ...o,
+        shop: shopName,
+        final: Number(o.final),
+        deliveryFee: fee ?? null,
+        serviceFee,
+        packagingFee,
+      });
     }
   }
   return bestByShop;
@@ -1637,7 +1704,9 @@ function renderBasketComparison() {
     return;
   }
 
-  // Compute current cart cost (subtotal + unique shop delivery fees) and check amazing-deal cap per shop.
+  const shopExtraSum = (sh) => (sh.deliveryFee ?? 0) + (sh.serviceFee || 0) + (sh.packagingFee || 0);
+
+  // Compute current cart cost (subtotal + unique shop delivery, service & packaging fees) and check amazing-deal cap per shop.
   const currentShops = new Map();
   const amazingPerShop = new Map();
   let currentSubtotal = 0;
@@ -1647,21 +1716,34 @@ function renderBasketComparison() {
     const shopName = String(item.shop || '').trim();
     const shopKey = `${item.site}||${shopName}`;
     currentSubtotal += item.price * qty;
+    const known = lookupKnownStoreDelivery(item.site, shopName);
     const resolvedFee =
       item.deliveryFee !== null && item.deliveryFee !== undefined && Number.isFinite(Number(item.deliveryFee))
         ? Number(item.deliveryFee)
-        : lookupKnownStoreDeliveryFee(item.site, shopName);
+        : known?.deliveryFee ?? null;
+    const resolvedService =
+      item.serviceFee !== null && item.serviceFee !== undefined && Number.isFinite(Number(item.serviceFee))
+        ? Math.max(0, Number(item.serviceFee))
+        : known?.serviceFee ?? 0;
+    const resolvedPack =
+      item.packagingFee !== null && item.packagingFee !== undefined && Number.isFinite(Number(item.packagingFee))
+        ? Math.max(0, Number(item.packagingFee))
+        : known?.packagingFee ?? 0;
     if (resolvedFee === null) currentFeeKnown = false;
     else {
-      const prev = currentShops.get(shopKey);
-      currentShops.set(shopKey, prev === undefined ? resolvedFee : Math.max(prev, resolvedFee));
+      const prev = currentShops.get(shopKey) || { deliveryFee: 0, serviceFee: 0, packagingFee: 0 };
+      currentShops.set(shopKey, {
+        deliveryFee: Math.max(prev.deliveryFee, resolvedFee),
+        serviceFee: Math.max(prev.serviceFee, resolvedService),
+        packagingFee: Math.max(prev.packagingFee, resolvedPack),
+      });
     }
     if (item.isAmazing) {
       amazingPerShop.set(shopKey, (amazingPerShop.get(shopKey) || 0) + qty);
     }
   }
-  const currentDeliverySum = [...currentShops.values()].reduce((s, f) => s + f, 0);
-  const currentGrand = currentSubtotal + currentDeliverySum;
+  const currentFeesSum = [...currentShops.values()].reduce((s, f) => s + shopExtraSum(f), 0);
+  const currentGrand = currentSubtotal + currentFeesSum;
 
   const amazingWarnings = [];
   for (const [sk, count] of amazingPerShop.entries()) {
@@ -1686,14 +1768,29 @@ function renderBasketComparison() {
         total: 0,
         items: 0,
         deliveryFee: null,
+        serviceFee: 0,
+        packagingFee: 0,
         minOrder: known?.minOrder ?? null,
+        coupons: [...(known?.coupons || [])],
+        bestCoupon: known?.bestCoupon || '',
+        isPro: Boolean(known?.isPro || offer.isPro),
       };
       entry.total += offer.final * qty;
       entry.items += 1;
       if (offer.deliveryFee !== null && Number.isFinite(Number(offer.deliveryFee))) {
         entry.deliveryFee = entry.deliveryFee === null ? Number(offer.deliveryFee) : Math.max(entry.deliveryFee, Number(offer.deliveryFee));
       }
-      if (entry.minOrder === null && known?.minOrder) entry.minOrder = known.minOrder;
+      if (Number(offer.serviceFee) > 0) entry.serviceFee = Math.max(entry.serviceFee, Number(offer.serviceFee));
+      if (Number(offer.packagingFee) > 0) entry.packagingFee = Math.max(entry.packagingFee, Number(offer.packagingFee));
+      if (entry.minOrder === null && (offer.minOrder || known?.minOrder)) entry.minOrder = Number(offer.minOrder || known?.minOrder);
+      if (Array.isArray(offer.coupons)) {
+        for (const c of offer.coupons) {
+          const label = typeof c === 'string' ? c.trim() : String(c?.title || c?.label || c?.code || '').trim();
+          if (label && !entry.coupons.includes(label)) entry.coupons.push(label);
+        }
+      }
+      if (!entry.bestCoupon && offer.bestCoupon) entry.bestCoupon = String(offer.bestCoupon).trim();
+      if (entry.bestCoupon && !entry.coupons.includes(entry.bestCoupon)) entry.coupons.unshift(entry.bestCoupon);
       perShop.set(shopKey, entry);
     }
     return { item, qty, map };
@@ -1703,14 +1800,14 @@ function renderBasketComparison() {
   const perSite = new Map();
   for (const entry of perShop.values()) {
     const prev = perSite.get(entry.site);
-    const entryGrand = entry.total + (entry.deliveryFee ?? 0);
-    const prevGrand = prev ? prev.total + (prev.deliveryFee ?? 0) : Infinity;
+    const entryGrand = entry.total + shopExtraSum(entry);
+    const prevGrand = prev ? prev.total + shopExtraSum(prev) : Infinity;
     if (!prev || entry.items > prev.items || (entry.items === prev.items && entryGrand < prevGrand)) {
       perSite.set(entry.site, entry);
     }
   }
 
-  const rows = [...perSite.values()].sort((a, b) => b.items - a.items || (a.total + (a.deliveryFee ?? 0)) - (b.total + (b.deliveryFee ?? 0)));
+  const rows = [...perSite.values()].sort((a, b) => b.items - a.items || (a.total + shopExtraSum(a)) - (b.total + shopExtraSum(b)));
   if (!rows.length) {
     box.classList.add('hidden');
     return;
@@ -1723,7 +1820,7 @@ function renderBasketComparison() {
   let bestPlan = null;
   for (const shop of fullSingle) {
     const feeUnknown = shop.deliveryFee === null;
-    const grand = shop.total + (shop.deliveryFee ?? 0);
+    const grand = shop.total + shopExtraSum(shop);
     const plan = {
       type: 'single',
       shops: [shop],
@@ -1769,7 +1866,7 @@ function renderBasketComparison() {
         }
         if (covered !== pending.length || !countA || !countB) continue;
         const feeUnknown = shopA.deliveryFee === null || shopB.deliveryFee === null;
-        const grand = total + (shopA.deliveryFee ?? 0) + (shopB.deliveryFee ?? 0);
+        const grand = total + shopExtraSum(shopA) + shopExtraSum(shopB);
         const plan = {
           type: 'split',
           shops: [shopA, shopB],
@@ -1798,6 +1895,8 @@ function renderBasketComparison() {
       if (offer.old) target.old = offer.old;
       if (offer.discountPct) target.discountPct = offer.discountPct;
       if (offer.deliveryFee !== null && offer.deliveryFee !== undefined) target.deliveryFee = offer.deliveryFee;
+      if (offer.serviceFee !== null && offer.serviceFee !== undefined) target.serviceFee = offer.serviceFee;
+      if (offer.packagingFee !== null && offer.packagingFee !== undefined) target.packagingFee = offer.packagingFee;
       if (offer.deliveryTime !== null && offer.deliveryTime !== undefined) target.deliveryTime = offer.deliveryTime;
       if (offer.deliveryTimeText) target.deliveryTimeText = offer.deliveryTimeText;
       if (offer.url) target.url = safeUrl(offer.url);
@@ -1861,13 +1960,20 @@ function renderBasketComparison() {
     <div class="basket-compare-title">${icon('scale', 16)}<span>مقایسه هوشمند سبد بر اساس فروشگاه</span></div>
     ${rows
       .map((r) => {
-        const feeText = r.deliveryFee === 0 ? 'ارسال رایگان' : r.deliveryFee > 0 ? `+ ${fmt(r.deliveryFee)} ارسال` : 'ارسال نامشخص';
-        const grand = r.total + (r.deliveryFee ?? 0);
+        const feeParts = [];
+        if (r.deliveryFee === 0) feeParts.push('ارسال رایگان');
+        else if (r.deliveryFee > 0) feeParts.push(`${fmt(r.deliveryFee)} ارسال`);
+        else feeParts.push('ارسال نامشخص');
+        if (r.serviceFee > 0) feeParts.push(`${fmt(r.serviceFee)} سرویس`);
+        if (r.packagingFee > 0) feeParts.push(`${fmt(r.packagingFee)} بسته‌بندی`);
+        const feeText = feeParts.join(' + ');
+        const grand = r.total + shopExtraSum(r);
         const shopSuffix = r.shop ? ` · ${escapeHtml(r.shop)}` : '';
         const isFull = r.items === pending.length;
         const isBestSingle = Boolean(bestSingle && bestSingle.shops[0].key === r.key);
         const minGap = r.minOrder && r.total < r.minOrder ? r.minOrder - r.total : 0;
         const pct = Math.round((r.items / pending.length) * 100);
+        const couponChips = (r.coupons || []).slice(0, 3);
         return `
           <div class="basket-row-wrap${isBestSingle ? ' is-best-single' : ''}">
             <div class="basket-row">
@@ -1875,9 +1981,15 @@ function renderBasketComparison() {
                 <span class="other-site ${r.site}">${escapeHtml(SITE_NAMES[r.site] || r.site)}${shopSuffix}</span>
                 <span class="basket-coverage">${faNum(r.items)} از ${faNum(pending.length)} کالا (${faNum(pct)}٪)</span>
                 ${isBestSingle ? '<span class="basket-best-badge">بهترین یکجا</span>' : ''}
+                ${r.isPro ? '<span class="cond-chip pro">پرو</span>' : ''}
               </span>
-              <span class="basket-row-total"><small class="hint">${feeText}</small> <strong>${fmt(grand)} تومان</strong></span>
+              <span class="basket-row-total"><small class="basket-fee-breakdown">${feeText}</small> <strong>${fmt(grand)} تومان</strong></span>
             </div>
+            ${
+              couponChips.length
+                ? `<div class="basket-coupons-line">${couponChips.map((c) => `<span class="basket-coupon-chip">${icon('tag', 11)} ${escapeHtml(c)}</span>`).join('')}</div>`
+                : ''
+            }
             ${
               minGap > 0 || isFull
                 ? `<div class="basket-row-foot">
@@ -3457,12 +3569,34 @@ function renderSiteToggles() {
       }
       label.classList.toggle('active', cb.checked);
       saveJson(SITES_KEY, [...state.selectedSites]);
+      syncSearchPrefsUI();
       reloadCurrent();
     });
     label.innerHTML = `<span class="swatch"></span><span>${SITE_NAMES[key]}</span>`;
     label.prepend(cb);
     box.appendChild(label);
   }
+}
+
+function syncSearchPrefsUI() {
+  const kb = $('kalabargChip');
+  if (kb) {
+    kb.classList.toggle('active', !!state.kalabargOnly);
+    kb.setAttribute('aria-pressed', state.kalabargOnly ? 'true' : 'false');
+    kb.classList.toggle('hidden', state.mode === 'stores');
+  }
+  const secBar = $('basalamSectionBar');
+  if (secBar) {
+    const showSec = state.mode === 'amazing' && state.selectedSites.has('basalam') && !state.kalabargOnly;
+    secBar.classList.toggle('hidden', !showSec);
+    secBar.querySelectorAll('[data-basalam-section]').forEach((btn) => {
+      btn.classList.toggle('active', (btn.dataset.basalamSection || '') === (state.basalamSection || ''));
+    });
+  }
+  const proCb = $('snappProToggle');
+  if (proCb) proCb.checked = !!state.snappPro;
+  const sfAllCb = $('snappFoodAllToggle');
+  if (sfAllCb) sfAllCb.checked = !!state.snappFoodAll;
 }
 
 /* ---------- Feed Fetching & Rendering ---------- */
@@ -3498,16 +3632,22 @@ function feedUrl(page, fresh = false) {
   const sites = sitesParam();
   const freshPart = fresh ? '&fresh=1' : '';
   const qPart = state.query && state.query.length >= 2 ? `&q=${encodeURIComponent(state.query)}` : '';
+  const extraParts = [];
+  if (state.snappPro) extraParts.push('isPro=1');
+  if (state.snappFoodAll) extraParts.push('includeNoDiscount=1');
+  if (state.kalabargOnly) extraParts.push('kalabarg=1');
+  if (state.mode === 'amazing' && state.basalamSection) extraParts.push(`section=${encodeURIComponent(state.basalamSection)}`);
+  const extraQuery = extraParts.length ? `&${extraParts.join('&')}` : '';
   if (state.mode === 'category' && state.category) {
-    return `/api/category?id=${encodeURIComponent(state.category.id)}&sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
+    return `/api/category?id=${encodeURIComponent(state.category.id)}&sort=${sort}&sites=${sites}&page=${page}${qPart}${extraQuery}${freshPart}`;
   }
   if (state.mode === 'amazing') {
-    return `/api/amazing?sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
+    return `/api/amazing?sort=${sort}&sites=${sites}&page=${page}${qPart}${extraQuery}${freshPart}`;
   }
   if (state.mode === 'search') {
-    return `/api/search?q=${encodeURIComponent(state.query || '')}&sort=${sort}&sites=${sites}&page=${page}${provinceLocsParam()}${freshPart}`;
+    return `/api/search?q=${encodeURIComponent(state.query || '')}&sort=${sort}&sites=${sites}&page=${page}${provinceLocsParam()}${extraQuery}${freshPart}`;
   }
-  return `/api/deals?sort=${sort}&sites=${sites}&page=${page}${qPart}${freshPart}`;
+  return `/api/deals?sort=${sort}&sites=${sites}&page=${page}${qPart}${extraQuery}${freshPart}`;
 }
 
 function showSkeletons(n = 6) {
@@ -3562,6 +3702,10 @@ function feedCacheKey(mode, category, query) {
     addrIds,
     state.provinceLabel || '',
     (state.provinceLocs || []).map((l) => `${Number(l.lat).toFixed(2)},${Number(l.lon).toFixed(2)}`).join(';'),
+    state.snappPro ? 'pro' : '',
+    state.snappFoodAll ? 'sfall' : '',
+    state.kalabargOnly ? 'kb' : '',
+    mode === 'amazing' ? state.basalamSection || '' : '',
   ].join('|');
 }
 
@@ -3965,6 +4109,8 @@ async function exportBackupJson() {
       viewMode: state.viewMode,
       sort: state.sort,
       selectedSites: [...state.selectedSites],
+      snappPro: Boolean(state.snappPro),
+      snappFoodAll: Boolean(state.snappFoodAll),
     },
     favorites: state.favorites,
     cart: state.cart,
@@ -4089,6 +4235,15 @@ async function importBackupJson(file) {
       state.sort = settings.sort;
       renderSortChips();
     }
+    if (typeof settings.snappPro === 'boolean') {
+      state.snappPro = settings.snappPro;
+      saveJson(SNAPP_PRO_KEY, state.snappPro);
+    }
+    if (typeof settings.snappFoodAll === 'boolean') {
+      state.snappFoodAll = settings.snappFoodAll;
+      saveJson(SNAPP_FOOD_ALL_KEY, state.snappFoodAll);
+    }
+    syncSearchPrefsUI();
     const viewMode = settings.viewMode || data.viewMode;
     if (VIEW_MODES.includes(viewMode)) {
       applyViewMode(viewMode);
@@ -4331,6 +4486,7 @@ async function startLoad({ mode, category = null, query = '', fresh = false, pro
   state.provinceLabel = state.provinceLocs ? String(provinceLabel || '') : '';
   $('storeFilterBar')?.classList.add('hidden');
   renderCategories();
+  syncSearchPrefsUI();
   syncBottomNav();
   setNotice('');
 
@@ -4488,6 +4644,7 @@ async function loadStores(fresh = false) {
   state.visibleCount = 0;
   state.storeData = null;
   renderCategories();
+  syncSearchPrefsUI();
   syncBottomNav();
   setNotice('');
   setCacheChip('');
@@ -4559,6 +4716,22 @@ function storeSortMetric(store, mode) {
     const r = Number(store.rating);
     return Number.isFinite(r) && r > 0 ? r : -Infinity;
   }
+  if (mode === 'discount_desc') {
+    let best = Number(store.maxDiscountPct || store.discountPct || 0);
+    for (const l of locs) {
+      const v = Number(l.maxDiscountPct || 0);
+      if (v > best) best = v;
+    }
+    return best > 0 ? best : -Infinity;
+  }
+  if (mode === 'coupons') {
+    let best = Number(store.couponCount || (Array.isArray(store.coupons) ? store.coupons.length : 0) || 0);
+    for (const l of locs) {
+      const v = Number(l.couponCount || (Array.isArray(l.coupons) ? l.coupons.length : 0) || 0);
+      if (v > best) best = v;
+    }
+    return best;
+  }
   const field = mode === 'distance' ? 'distanceKm' : mode === 'delivery' ? 'deliveryFee' : mode === 'time' ? 'deliveryTime' : '';
   if (!field) return Infinity;
   let best = Infinity;
@@ -4579,7 +4752,7 @@ function sortStores(stores) {
     if (aOpen !== bOpen) return aOpen ? -1 : 1;
     const av = storeSortMetric(a, mode);
     const bv = storeSortMetric(b, mode);
-    if (mode === 'rating') return bv - av;
+    if (mode === 'rating' || mode === 'discount_desc' || mode === 'coupons') return bv - av;
     return av - bv;
   });
 }
@@ -4718,6 +4891,7 @@ function renderStoreCard(store, addresses) {
   top.className = 'store-card-top';
   const parts = [`<span class="store-site-badge">${escapeHtml(store.siteName || SITE_NAMES[store.site] || store.site)}</span>`];
   if (store.rating) parts.push(`<span class="store-rating">${icon('star', 12)} ${faNum(store.rating)}</span>`);
+  if (store.isPro) parts.push('<span class="cond-chip pro">فروشگاه پرو</span>');
   if (store.online) parts.push('<span class="cond-chip note">آنلاین</span>');
   top.innerHTML = parts.join('');
   info.appendChild(top);
@@ -4767,16 +4941,24 @@ function renderStoreCard(store, addresses) {
       cond.className = 'store-cond';
       const chips = [];
       const isOpen = loc.open !== false;
-      chips.push(`<span class="cond-chip ${isOpen ? 'ok' : 'warn'}">${isOpen ? 'باز است' : 'بسته است'}</span>`);
+      chips.push(`<span class="cond-chip ${isOpen ? 'ok' : 'warn'}">${isOpen ? 'باز است' : loc.preorder ? 'پیش‌سفارش' : 'بسته است'}</span>`);
+      if (!isOpen && loc.reopeningTime) chips.push(`<span class="cond-chip note">بازگشایی ${escapeHtml(loc.reopeningTime)}</span>`);
+      const maxDisc = Math.max(Number(loc.maxDiscountPct) || 0, Number(store.maxDiscountPct) || 0);
+      if (maxDisc > 0) chips.push(`<span class="cond-chip disc">تا ${faNum(maxDisc)}٪ تخفیف</span>`);
+      const couponCount = Math.max(Number(loc.couponCount) || 0, Array.isArray(loc.coupons) ? loc.coupons.length : 0);
+      if (couponCount > 0) chips.push(`<span class="cond-chip coupon">${icon('tag', 11)} ${faNum(couponCount)} کوپن فعال</span>`);
+      else if (loc.bestCoupon) chips.push(`<span class="cond-chip coupon">${icon('tag', 11)} ${escapeHtml(loc.bestCoupon)}</span>`);
       if (loc.deliveryFee === 0) chips.push('<span class="cond-chip free">ارسال رایگان</span>');
       else if (loc.deliveryFee != null) chips.push(`<span class="cond-chip">${icon('truck', 12)} ارسال ${fmt(loc.deliveryFee)} تومان</span>`);
+      if (Number(loc.deliveryDiscount) > 0) chips.push(`<span class="cond-chip free">تخفیف پیک ${fmt(loc.deliveryDiscount)}</span>`);
       if (loc.deliveryTimeText) chips.push(`<span class="cond-chip">${icon('clock', 12)} ${escapeHtml(loc.deliveryTimeText)}</span>`);
       else if (loc.deliveryTime) chips.push(`<span class="cond-chip">${icon('clock', 12)} حدود ${faNum(loc.deliveryTime)} دقیقه</span>`);
       if (loc.minOrder) chips.push(`<span class="cond-chip">حداقل ${fmt(loc.minOrder)} تومان</span>`);
       if (loc.distanceKm != null) chips.push(`<span class="cond-chip">فاصله ${faNum(Number(loc.distanceKm).toLocaleString('fa-IR', { maximumFractionDigits: 1 }))} کیلومتر</span>`);
       if (loc.serviceFee) chips.push(`<span class="cond-chip">سرویس ${fmt(loc.serviceFee)} تومان</span>`);
       if (loc.packagingFee) chips.push(`<span class="cond-chip">بسته‌بندی ${fmt(loc.packagingFee)} تومان</span>`);
-      if (loc.note) chips.push(`<span class="cond-chip note">${escapeHtml(loc.note)}</span>`);
+      if (loc.statusMessage) chips.push(`<span class="cond-chip note">${escapeHtml(loc.statusMessage)}</span>`);
+      if (loc.note && loc.note !== loc.bestCoupon) chips.push(`<span class="cond-chip note">${escapeHtml(loc.note)}</span>`);
       cond.innerHTML = chips.join('');
       row.appendChild(cond);
     }
@@ -5281,6 +5463,34 @@ function renderCard(group) {
     metaStack.appendChild(up);
   }
 
+  // v3.3.0 smart insight badges (low stock, purchase cap, personalized, kalabarg, delivery discount, vendor city/rating)
+  const smartBadges = [];
+  if (best.isKalabarg) smartBadges.push('<span class="kalabarg-badge">کالابرگی</span>');
+  if (best.isPersonalized) smartBadges.push('<span class="personalized-badge">پیشنهاد برای شما</span>');
+  const rem = Number(best.remainingStock);
+  if (Number.isFinite(rem) && rem > 0 && rem <= 10) {
+    smartBadges.push(`<span class="stock-urgency-badge">فقط ${faNum(Math.floor(rem))} عدد مانده</span>`);
+  }
+  const lim = Number(best.orderLimit);
+  if (Number.isFinite(lim) && lim > 0) {
+    smartBadges.push(`<span class="order-limit-chip">حداکثر ${faNum(Math.floor(lim))} عدد</span>`);
+  }
+  if (Number(best.deliveryDiscount) > 0) {
+    smartBadges.push(`<span class="delivery-discount-chip">تخفیف پیک ${fmt(best.deliveryDiscount)}</span>`);
+  }
+  if (best.vendorCity || best.vendorRating) {
+    const vBits = [];
+    if (best.vendorCity) vBits.push(escapeHtml(best.vendorCity));
+    if (best.vendorRating) vBits.push(`★ ${faNum(best.vendorRating)}`);
+    smartBadges.push(`<span class="vendor-meta-chip">${vBits.join(' · ')}</span>`);
+  }
+  if (smartBadges.length) {
+    const bRow = document.createElement('div');
+    bRow.className = 'card-badges-row';
+    bRow.innerHTML = smartBadges.join('');
+    metaStack.appendChild(bRow);
+  }
+
   // Local price history drop indicator
   const drop = getPreviousDrop(group.canonicalKey || groupKey(group), best.final);
   if (drop > 0) {
@@ -5309,8 +5519,16 @@ function renderCard(group) {
   if (state.sort === 'total_cost' && best.deliveryFee !== null && best.deliveryFee !== undefined && Number.isFinite(Number(best.deliveryFee))) {
     const tc = document.createElement('div');
     tc.className = 'card-total-cost';
-    const sum = Number(best.final || 0) + Number(best.deliveryFee || 0);
-    tc.textContent = best.deliveryFee === 0 ? `هزینه کل (ارسال رایگان): ${fmt(sum)} تومان` : `هزینه کل با ارسال: ${fmt(sum)} تومان`;
+    const svc = Math.max(0, Number(best.serviceFee) || 0);
+    const pkg = Math.max(0, Number(best.packagingFee) || 0);
+    const sum = Number(best.final || 0) + Number(best.deliveryFee || 0) + svc + pkg;
+    const hasExtras = svc > 0 || pkg > 0;
+    tc.textContent =
+      best.deliveryFee === 0 && !hasExtras
+        ? `هزینه کل (ارسال رایگان): ${fmt(sum)} تومان`
+        : hasExtras
+          ? `هزینه کل (با ارسال، سرویس و بسته‌بندی): ${fmt(sum)} تومان`
+          : `هزینه کل با ارسال: ${fmt(sum)} تومان`;
     bottom.appendChild(tc);
   }
 
@@ -6220,8 +6438,11 @@ async function init() {
   state.cart = loadJson(CART_KEY, []);
   state.searchHistory = loadJson(HISTORY_KEY, []);
   state.priceHistory = loadJson(PRICE_HISTORY_KEY, {});
+  state.snappPro = Boolean(loadJson(SNAPP_PRO_KEY, false));
+  state.snappFoodAll = Boolean(loadJson(SNAPP_FOOD_ALL_KEY, false));
   applyViewMode(loadJson(VIEW_KEY, 'grid'));
   renderAppearanceControls();
+  syncSearchPrefsUI();
   setupCardQuickMenu();
   setupShareCardModal();
   updateCounts();
@@ -6351,6 +6572,37 @@ async function init() {
   $('storeSortSelect')?.addEventListener('change', (e) => {
     state.storeSort = e.target.value || 'default';
     if (state.mode === 'stores' && state.storeData) renderStores(state.storeData, { fromCache: true });
+  });
+  $('kalabargChip')?.addEventListener('click', () => {
+    state.kalabargOnly = !state.kalabargOnly;
+    if (state.kalabargOnly && state.mode === 'stores') state.mode = 'deals';
+    syncSearchPrefsUI();
+    reloadCurrent();
+  });
+  document.querySelectorAll('[data-basalam-section]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.basalamSection = btn.dataset.basalamSection || '';
+      syncSearchPrefsUI();
+      if (state.mode === 'amazing') reloadCurrent();
+    });
+  });
+  $('snappProToggle')?.addEventListener('change', (e) => {
+    state.snappPro = Boolean(e.target.checked);
+    saveJson(SNAPP_PRO_KEY, state.snappPro);
+    syncSearchPrefsUI();
+    reloadCurrent(true);
+    showToast(state.snappPro ? 'حالت پرو اسنپ‌مارکت فعال شد' : 'حالت پرو اسنپ‌مارکت غیرفعال شد');
+  });
+  $('snappFoodAllToggle')?.addEventListener('change', (e) => {
+    state.snappFoodAll = Boolean(e.target.checked);
+    saveJson(SNAPP_FOOD_ALL_KEY, state.snappFoodAll);
+    syncSearchPrefsUI();
+    if (state.mode === 'search' || state.query.length >= 2) reloadCurrent(true);
+    showToast(
+      state.snappFoodAll
+        ? 'نمایش کالاهای بدون تخفیف در اسنپ فود فعال شد'
+        : 'فقط کالاهای تخفیف‌دار در اسنپ فود نمایش داده می‌شود',
+    );
   });
   document.querySelectorAll('[data-settings-tab]').forEach((tabBtn) => {
     tabBtn.addEventListener('click', () => {

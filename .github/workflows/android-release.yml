@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. v3.2.0). Leave empty for auto tag.'
+        description: 'Release version tag (e.g. v3.3.0). Leave empty for auto tag.'
         required: false
         default: ''
 
@@ -97,13 +97,13 @@ jobs:
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             TAG="${{ github.ref_name }}"
           else
-            TAG="v3.1.${{ github.run_number }}"
+            TAG="v3.3.${{ github.run_number }}"
           fi
           CLEAN="${TAG#v}"
           MAJOR="$(echo "$CLEAN" | cut -d. -f1)"
           MINOR="$(echo "$CLEAN" | cut -d. -f2)"
           [[ "$MAJOR" =~ ^[0-9]+$ ]] || MAJOR=3
-          [[ "$MINOR" =~ ^[0-9]+$ ]] || MINOR=1
+          [[ "$MINOR" =~ ^[0-9]+$ ]] || MINOR=3
           # Monotonic version code: major*1000000 + minor*10000 + run number.
           # Always higher than the previous 2.5.x codes (which used the run number alone).
           CODE=$(( MAJOR * 1000000 + MINOR * 10000 + ${{ github.run_number }} ))

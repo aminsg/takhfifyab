@@ -86,7 +86,7 @@
           <img src="./icon.svg" alt="" width="36" height="36" />
           <div>
             <strong>تخفیف‌یاب</strong>
-            <small id="sidebarVersion">نسخه ۳.۱.۰</small>
+            <small id="sidebarVersion">نسخه ۳.۳.۰</small>
           </div>
         </div>
         <button id="sidebarCloseBtn" class="modal-close" type="button" aria-label="بستن منو">
@@ -197,6 +197,10 @@
               <span class="icon-slot" data-icon="truck"></span>
               <span>ارسال رایگان</span>
             </button>
+            <button id="kalabargChip" class="control-btn" type="button" aria-pressed="false">
+              <span class="icon-slot" data-icon="tag"></span>
+              <span>کالابرگی اکالا</span>
+            </button>
             <button id="filterOpenBtn" class="control-btn" type="button">
               <span class="icon-slot" data-icon="filter"></span>
               <span>فیلترها</span>
@@ -214,6 +218,14 @@
           </div>
         </div>
         <div class="site-rail" id="siteToggles" aria-label="انتخاب فروشگاه‌ها"></div>
+        <div id="basalamSectionBar" class="basalam-section-bar hidden" role="group" aria-label="بخش‌های تخفیف توفانی باسلام">
+          <span class="basalam-section-label">تخفیف توفانی باسلام:</span>
+          <button type="button" class="category-chip active" data-basalam-section="">همه</button>
+          <button type="button" class="category-chip" data-basalam-section="takhfif-toofani-food">غذا</button>
+          <button type="button" class="category-chip" data-basalam-section="takhfif-toofani-drink">نوشیدنی</button>
+          <button type="button" class="category-chip" data-basalam-section="takhfif-toofani-sweets-snacks">شیرینی و تنقلات</button>
+          <button type="button" class="category-chip" data-basalam-section="takhfif-toofani-spice">ادویه و چاشنی</button>
+        </div>
         <div id="storeFilterBar" class="store-filter-bar hidden" aria-label="فیلتر و مرتب‌سازی فروشگاه‌ها">
           <div class="store-filter-search">
             <span class="icon-slot" data-icon="search"></span>
@@ -225,6 +237,8 @@
             <option value="delivery">کمترین هزینه ارسال</option>
             <option value="time">سریع‌ترین تحویل</option>
             <option value="rating">بالاترین امتیاز</option>
+            <option value="discount_desc">بیشترین تخفیف فروشگاه</option>
+            <option value="coupons">دارای کوپن فعال</option>
           </select>
           <button id="storeOpenOnlyChip" class="control-btn" type="button" aria-pressed="false">
             <span class="icon-slot" data-icon="clock"></span>
@@ -504,6 +518,27 @@
               </button>
             </div>
 
+            <section class="data-tools-card search-prefs-card" aria-label="تنظیمات پیشرفته جستجو و فروشگاه‌ها">
+              <div class="data-tools-head">
+                <span class="icon-slot" data-icon="filter"></span>
+                <strong>تنظیمات پیشرفته جستجو و تخفیف</strong>
+              </div>
+              <label class="switch-row compact-switch">
+                <span>
+                  <strong>حالت پرو اسنپ‌مارکت</strong>
+                  <small>دریافت پیشنهادها و تخفیف‌های ویژه کاربران اشتراک پرو در مارکت‌پارتی</small>
+                </span>
+                <input id="snappProToggle" type="checkbox" />
+              </label>
+              <label class="switch-row compact-switch">
+                <span>
+                  <strong>شامل کالاهای بدون تخفیف در اسنپ فود</strong>
+                  <small>نمایش همه منوها در جستجوی اسنپ فود، حتی موارد بدون تخفیف</small>
+                </span>
+                <input id="snappFoodAllToggle" type="checkbox" />
+              </label>
+            </section>
+
             <section class="data-tools-card" aria-label="پشتیبان‌گیری و مدیریت حافظه">
               <div class="data-tools-head">
                 <span class="icon-slot" data-icon="shield"></span>
@@ -537,7 +572,7 @@
                 <div>
                   <div class="about-title-row">
                     <strong>تخفیف‌یاب</strong>
-                    <span class="about-version" id="aboutVersion">نسخه ۳.۱.۰</span>
+                    <span class="about-version" id="aboutVersion">نسخه ۳.۳.۰</span>
                   </div>
                   <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
                 </div>
@@ -557,28 +592,27 @@
               <div class="about-notes">
                 <div class="about-notes-title">
                   <span class="icon-slot" data-icon="info"></span>
-                  <span>تغییرات نسخه ۳.۲.۰</span>
+                  <span>تغییرات نسخه ۳.۳.۰</span>
                 </div>
                 <p class="about-notes-lead">
-                  نسخه ۳.۲.۰ با بهینه‌ساز هوشمند سبد خرید، نمودار کامل تاریخچه قیمت، هشدار قیمت هدف، فیلتر و مرتب‌سازی داخل فروشگاه‌ها، مودال مقایسه چند پیشنهاد و تب‌بندی تنظیمات منتشر شد:
+                  نسخه ۳.۳.۰ تمامی قابلیت‌ها و داده‌های مخفی API هر ۶ فروشگاه را آزاد و در تجربه خرید یکپارچه کرده است:
                 </p>
                 <div class="about-notes-group">
-                  <strong>جدید در نسخه ۳.۲.۰</strong>
+                  <strong>جدید در نسخه ۳.۳.۰</strong>
                   <ul class="about-notes-list">
-                    <li>بهینه‌سازی هوشمند سبد خرید بین فروشگاه‌ها: شناسایی بهترین فروشگاه یکجا، نمایش حداقل سفارش باقیمانده هر فروشگاه، و جابه‌جایی کل سبد به فروشگاه منتخب با یک کلیک.</li>
-                    <li>نمودار کامل تاریخچه قیمت (Sparkline) با نمایش کمترین، بیشترین و میانگین قیمت ثبت‌شده، جهت روند و زمان آخرین بررسی داخل مودال مقایسه پیشنهادها و علاقه‌مندی‌ها.</li>
-                    <li>هشدار قیمت هدف پیشرفته در علاقه‌مندی‌ها: فیلتر سریع «همه / افت قیمت / به هدف رسیده»، برجسته‌سازی کالاهای رسیده به هدف، فرمت سه‌رقمی ورودی قیمت و دکمه پاک‌سازی سریع هدف.</li>
-                    <li>فیلتر و مرتب‌سازی داخل مودال فروشگاه: جستجوی آنی در کالاهای بارگذاری‌شده، فیلترهای «فقط تخفیف‌دار»، «فقط شگفت‌انگیز» و «فقط موجود» و مرتب‌سازی قیمت و تخفیف.</li>
-                    <li>مرتب‌سازی فروشگاه‌های اطراف (نزدیک‌ترین، کمترین هزینه ارسال، سریع‌ترین تحویل، بالاترین امتیاز) و پاک‌سازی داده‌های نامعتبر و تکراری در لایه مشترک آداپتورها.</li>
-                    <li>مودال اختصاصی مقایسه چند پیشنهاد، نشانگر لحظه‌ای علاقه‌مندی و سبد خرید روی تصویر کارت‌ها و دکمه بررسی نسخه جدید در هدر و پنل کناری.</li>
-                    <li>تب‌بندی بخش «حساب‌ها و تنظیمات» به ۴ تب مجزا (حساب‌ها، ظاهر، ابزار و داده، درباره) و اصلاح کامل تراز کارت‌ها و اسکرول افقی موبایل.</li>
+                    <li>محاسبه هزینه واقعی سبد خرید با احتساب هزینه سرویس و بسته‌بندی (به‌ویژه در اکالا) همراه با نمایش شفاف ریز هزینه‌ها و کوپن‌های فعال هر فروشگاه.</li>
+                    <li>فیلتر سریع «کالابرگی اکالا» و نوار بخش‌های تخفیف توفانی باسلام (غذا، نوشیدنی، شیرینی و تنقلات، ادویه و چاشنی).</li>
+                    <li>نشانگرهای هوشمند روی کارت کالا: هشدار موجودی کم («فقط X عدد مانده»)، سقف خرید هر سبد، پیشنهاد اختصاصی اسنپ‌مارکت، تخفیف پیک اسنپ فود و شهر/امتیاز غرفه باسلام.</li>
+                    <li>مرتب‌سازی جدید «رو به اتمام» برای کالاها و دو مرتب‌سازی جدید فروشگاه‌ها: «بیشترین تخفیف فروشگاه» و «دارای کوپن فعال».</li>
+                    <li>نمایش سقف تخفیف عددی («تا X٪ تخفیف»)، تعداد دقیق کوپن‌های فعال، برچسب فروشگاه پرو، وضعیت واقعی باز/بسته دیجی‌کالا جت، پیش‌سفارش و زمان بازگشایی اسنپ فود و پیام وضعیت فروشگاه.</li>
+                    <li>کلیدهای جدید در تب «ابزار و داده»: حالت پرو اسنپ‌مارکت و شامل‌کردن کالاهای بدون تخفیف در جستجوی اسنپ فود (با پشتیبانی کامل در پشتیبان‌گیری JSON).</li>
                   </ul>
                 </div>
                 <div class="about-notes-group">
-                  <strong>بهبودهای نسخه ۳.۱.۰ (در این نسخه حفظ شده‌اند)</strong>
+                  <strong>بهبودهای نسخه ۳.۲.۰ (در این نسخه حفظ شده‌اند)</strong>
                   <ul class="about-notes-list">
-                    <li>منوی سریع شناور موبایل با نگه داشتن انگشت روی کارت محصول، ۵ تم کامل یک‌کلیکی، ۴ مدل کارت و ۴ سبک آیکون.</li>
-                    <li>انیمیشن پرواز کالا به سبد و علاقه‌مندی‌ها، نمایش دقیق هزینه و زمان ارسال و جستجوی همزمان شگفت‌انگیزها در کل استان.</li>
+                    <li>بهینه‌ساز هوشمند سبد خرید، نمودار کامل تاریخچه قیمت (Sparkline)، هشدار قیمت هدف، فیلتر و مرتب‌سازی داخل فروشگاه‌ها و تب‌بندی تنظیمات.</li>
+                    <li>مودال اختصاصی مقایسه چند پیشنهاد، نشانگر علاقه‌مندی و سبد روی کارت‌ها و دکمه بررسی نسخه جدید در هدر و پنل کناری.</li>
                   </ul>
                 </div>
               </div>
