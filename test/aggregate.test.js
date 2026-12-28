@@ -5,6 +5,7 @@ import {
   sortGroups,
   tokenize,
   dedupeOffers,
+  filterMatchingOffers,
   similarity,
   extractUnitPrice,
   canonicalProductKey,
@@ -122,3 +123,50 @@ test('dedupe keeps the cheapest offer of the same shop and product', () => {
   assert.equal(merged.length, 2);
   assert.equal(Math.min(...merged.map((m) => m.final)), 100);
 });
+
+test('extractUnitPrice ignores dates and divide-by-zero fractions', () => {
+  assert.equal(extractUnitPrice('رب گوجه فرنگی تولید 1404/02/15', 85000), null);
+  assert.equal(extractUnitPrice('محصول کد 1/0 ویژه', 50000), null);
+  const half = extractUnitPrice('گوشت گوسفندی 1/2 کیلو', 300000);
+  assert.equal(half.baseUnit, 'کیلو');
+  assert.equal(half.totalBase, 0.5);
+  assert.equal(half.pricePerUnit, 600000);
+});
+
+test('extractUnitPrice computes multipack totals including suffixed Persian units', () => {
+  const pack = extractUnitPrice('بسته 6 عددی 1.5 لیتری آب معدنی', 90000);
+  assert.equal(pack.baseUnit, 'لیتر');
+  assert.equal(pack.packCount, 6);
+  assert.equal(pack.totalBase, 9);
+  assert.equal(pack.pricePerUnit, 10000);
+
+  const countOnly = extractUnitPrice('بسته 10 عددی دستمال کاغذی', 100000);
+  assert.equal(countOnly.baseUnit, 'عدد');
+  assert.equal(countOnly.packCount, 1);
+  assert.equal(countOnly.pricePerUnit, 10000);
+});
+
+test('groupOffers keeps 12 kg and 12.1 kg products in separate groups', () => {
+  const groups = groupOffers([
+    offer({ site: 'jet', id: 'k1', title: 'کیسه برنج ایرانی طارم هاشمی ممتاز 12 کیلوگرم', final: 1200000, shop: 's1' }),
+    offer({ site: 'okala', id: 'k2', title: 'کیسه برنج ایرانی طارم هاشمی ممتاز 12.1 کیلوگرم', final: 1210000, shop: 's2' }),
+  ]);
+  assert.equal(groups.length, 2);
+});
+
+test('filterMatchingOffers keeps matching product offers and excludes unrelated items', () => {
+  const target = 'بستنی چوبی وانیلی با روکش شکلات کاله 60 گرمی';
+  const candidates = [
+    offer({ id: '1', site: 'snapp', title: 'بستنی چوبی وانیلی با روکش شکلات کاله 60 گرمی', final: 47500 }),
+    offer({ id: '2', site: 'okala', title: 'بستنی چوبی وانیلی روکش شکلاتی کاله ۶۰ گرم', final: 46000 }),
+    offer({ id: '3', site: 'basalam', title: 'بستنی خشک وانیل با کیک براونی (پک خودتو بساز)', final: 14240 }),
+    offer({ id: '4', site: 'snapp', title: 'بستنی چوبی یخی کیوی شیرین عسل 60 گرمی', final: 15000 }),
+    offer({ id: '5', site: 'snapp', title: 'بستنی شیری چوبی سیلور شیرین عسل 50 گرمی', final: 24000 }),
+    offer({ id: '6', site: 'okala', title: 'بستنی چوبی یخی فالوده ای دومینو 70 گرمی', final: 29900 }),
+    offer({ id: '7', site: 'snapp', title: 'بستنی چوبی شکلاتی کاله 75 گرمی', final: 47500 }),
+  ];
+  const matched = filterMatchingOffers(candidates, target);
+  assert.deepEqual(matched.map((m) => m.id), ['1', '2']);
+});
+
+

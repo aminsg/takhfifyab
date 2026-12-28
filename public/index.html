@@ -73,7 +73,7 @@
           <img src="./icon.svg" alt="" width="36" height="36" />
           <div>
             <strong>تخفیف‌یاب</strong>
-            <small id="sidebarVersion">نسخه ۲.۸.۴</small>
+            <small id="sidebarVersion">نسخه ۳.۰.۰</small>
           </div>
         </div>
         <button id="sidebarCloseBtn" class="modal-close" type="button" aria-label="بستن منو">
@@ -454,7 +454,7 @@
               <div>
                 <div class="about-title-row">
                   <strong>تخفیف‌یاب</strong>
-                  <span class="about-version" id="aboutVersion">نسخه ۲.۸.۴</span>
+                  <span class="about-version" id="aboutVersion">نسخه ۳.۰.۰</span>
                 </div>
                 <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
               </div>
@@ -474,12 +474,29 @@
             <div class="about-notes">
               <div class="about-notes-title">
                 <span class="icon-slot" data-icon="info"></span>
-                <span>توضیحات نسخه فعلی</span>
+                <span>تغییرات نسخه ۳.۰.۰</span>
               </div>
-              <p>
-                نسخه ۲.۸.۴: ساخت کلید ثابت امضا حالا بدون نصب JDK و از داخل GitHub Actions انجام می‌شود (گردش‌کار «Generate release keystore»)، و اسکریپت ویندوزی خودش keytool همراه Android Studio را پیدا می‌کند
-                و نتایج اصلی جستجو را تغییر نمی‌دهد. سایر امکانات نسخه ۲.۸: تصاویر بهینه ۲۰۰×۲۰۰ دیجی‌کالا/جت و اکالا، حالت‌های نمایش «فشرده» و «ویترینی»، پنج تم رنگی، فیلتر و جستجوی فروشگاه‌ها، فعال بودن ارسال رایگان در فروشگاه‌ها، ذخیره‌شدن مارکت‌های غیرفعال و پشتیبان‌گیری کامل.
+              <p class="about-notes-lead">
+                نسخه ۳.۰.۰ با تمرکز بر دقت بیشتر مقایسه قیمت‌ها، تجربه کاربری روان‌تر و رفع اشکالات نسخه قبل منتشر شد:
               </p>
+              <div class="about-notes-group">
+                <strong>اضافه‌شده و بهبودیافته</strong>
+                <ul class="about-notes-list">
+                  <li>جستجوی هوشمند «ارزان‌ترین در کل استان»: تطبیق دقیق بر اساس نام و وزن/حجم کالا تا فقط پیشنهادهای مرتبط نمایش داده شوند.</li>
+                  <li>نمایش فروشگاه‌های سراسری (مثل باسلام و دیجی‌کالا) فقط یک‌بار با برچسب «ارسال سراسری» به‌جای تکرار برای هر شهر.</li>
+                  <li>محاسبه دقیق‌تر قیمت هر کیلو، لیتر یا عدد در کالاهای چندتایی و بسته‌ای برای مقایسه واقعی‌تر.</li>
+                  <li>حفظ بهتر کالاهای نمایش‌داده‌شده در صفحه فروشگاه و نمایش پیام‌های روشن‌تر هنگام نبود نتیجه دقیق.</li>
+                  <li>ارتقای امنیت پشتیبان‌گیری و بازیابی اطلاعات، و رفع اشکالات متعدد در نمایش قیمت‌ها و فیلترها.</li>
+                </ul>
+              </div>
+              <div class="about-notes-group">
+                <strong>حذف‌شده و پاک‌سازی‌شده</strong>
+                <ul class="about-notes-list">
+                  <li>حذف کالاهای نامرتبط و ردیف‌های تکراری فروشگاه‌های سراسری از لیست مقایسه استانی.</li>
+                  <li>حذف توضیحات فنی قدیمی از بخش درباره برنامه و جایگزینی با راهنمای ساده برای کاربران.</li>
+                  <li>هیچ قابلیت کاربری حذف نشده و تمام امکانات قبلی (اسکن بارکد، تم‌های رنگی، حالت‌های نمایش، سبد خرید، علاقه‌مندی‌ها و پشتیبان‌گیری) حفظ شده‌اند.</li>
+                </ul>
+              </div>
             </div>
             <div class="about-update-row">
               <button id="checkUpdateBtn" class="btn ghost" type="button">

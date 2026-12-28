@@ -2213,6 +2213,34 @@ input::placeholder {
   margin: 0;
 }
 
+.about-notes p.about-notes-lead {
+  margin-bottom: 8px;
+}
+
+.about-notes-group {
+  margin-top: 8px;
+}
+
+.about-notes-group strong {
+  display: block;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.about-notes-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.about-notes-list li {
+  line-height: 1.65;
+}
+
 /* ---------- Map Picker ---------- */
 
 .map-wrap {

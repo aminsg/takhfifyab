@@ -133,9 +133,14 @@ function loadLocalState() {
   } catch {
     raw = null;
   }
-  const s = { ...structuredClone(DEFAULT_LOCAL_STATE), ...(raw || {}) };
-  if (!Array.isArray(s.addresses) || !s.addresses.length) s.addresses = [s.address];
-  if (!s.deviceIds) s.deviceIds = {};
+  const s = { ...structuredClone(DEFAULT_LOCAL_STATE), ...(raw && typeof raw === 'object' ? raw : {}) };
+  const isValidAddr = (a) => a && typeof a === 'object' && Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lon)) && String(a.label || '').trim();
+  s.addresses = Array.isArray(s.addresses) ? s.addresses.filter(isValidAddr) : [];
+  if (!isValidAddr(s.address)) {
+    s.address = s.addresses[0] || structuredClone(DEFAULT_LOCAL_STATE.address);
+  }
+  if (!s.addresses.length) s.addresses = [s.address];
+  if (!s.deviceIds || typeof s.deviceIds !== 'object') s.deviceIds = {};
   for (const k of ['okala', 'snapp']) {
     if (!s.deviceIds[k]) s.deviceIds[k] = makeUuid();
   }
@@ -292,6 +297,9 @@ export async function nativeApi(path, options = {}) {
     if (body.lat !== undefined && body.lon !== undefined) {
       const lat = Number(body.lat);
       const lon = Number(body.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        throw new Error('مختصات نامعتبر است');
+      }
       let label = String(body.label || '').trim();
       if (!label) {
         try {
@@ -300,17 +308,20 @@ export async function nativeApi(path, options = {}) {
           label = `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`;
         }
       }
-      addr = { label, lat, lon };
+      addr = { label: label || `موقعیت GPS (${lat.toFixed(4)}، ${lon.toFixed(4)})`, lat, lon };
     } else {
       const found = await geo.geocodeAddress(body.query);
       addr = { label: found.label, lat: found.lat, lon: found.lon };
     }
-    const existing = s.addresses.find(
-      (a) =>
-        (Number(a.lat).toFixed(4) === Number(addr.lat).toFixed(4) &&
-          Number(a.lon).toFixed(4) === Number(addr.lon).toFixed(4)) ||
-        a.label === addr.label,
-    );
+    const existing = s.addresses.find((a) => {
+      const aLat = Number(a.lat);
+      const aLon = Number(a.lon);
+      const bLat = Number(addr.lat);
+      const bLon = Number(addr.lon);
+      const sameCoords = aLat.toFixed(4) === bLat.toFixed(4) && aLon.toFixed(4) === bLon.toFixed(4);
+      const nearSameLabel = a.label === addr.label && Math.abs(aLat - bLat) <= 0.01 && Math.abs(aLon - bLon) <= 0.01;
+      return sameCoords || nearSameLabel;
+    });
     const entry = existing ? { ...existing, ...addr } : { id: makeUuid(), ...addr };
     s.addresses = existing ? s.addresses.map((a) => (a.id === entry.id ? entry : a)) : [...s.addresses, entry];
     s.address = entry;
@@ -329,10 +340,12 @@ export async function nativeApi(path, options = {}) {
   }
 
   if (route === 'POST /api/addresses/remove') {
-    const list = s.addresses.filter((a) => a.id !== String(body.id || ''));
+    const id = String(body.id || '');
+    const list = s.addresses.filter((a) => a.id !== id);
+    if (list.length === s.addresses.length) throw new Error('آدرس پیدا نشد');
     if (!list.length) throw new Error('حداقل یک آدرس باید باقی بماند');
     s.addresses = list;
-    if (s.address.id === String(body.id || '')) s.address = list[0];
+    if (s.address.id === id) s.address = list[0];
     saveLocalState(s);
     localCache.clear();
     return toPublic(s);
@@ -394,7 +407,7 @@ export async function nativeApi(path, options = {}) {
       const ghRes = await globalThis.__takhfifFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.8',
+          'User-Agent': 'takhfif-yab/3.0',
         },
       });
       if (ghRes.status === 404) {
@@ -496,7 +509,7 @@ export async function nativeApi(path, options = {}) {
     try {
       const offRes = await globalThis.__takhfifFetch(
         `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`,
-        { headers: { 'User-Agent': 'takhfif-yab/2.8 (amin.aghazadeh0098@gmail.com)' } },
+        { headers: { 'User-Agent': 'takhfif-yab/3.0 (amin.aghazadeh0098@gmail.com)' } },
       );
       if (!offRes.ok) return { found: false, barcode: code, query: code };
       const data = await offRes.json();
@@ -519,10 +532,11 @@ export async function nativeApi(path, options = {}) {
   }
 
   const locs = parseLocsParam(url) || (s.searchAll !== false && s.addresses.length > 1 ? s.addresses : [s.address]);
-  const siteKeys = String(url.searchParams.get('sites') || Object.keys(adapters).join(','))
+  const rawSiteKeys = String(url.searchParams.get('sites') || Object.keys(adapters).join(','))
     .split(',')
     .map((k) => k.trim())
     .filter((k) => adapters[k]);
+  const siteKeys = rawSiteKeys.length ? rawSiteKeys : Object.keys(adapters);
   const sort = url.searchParams.get('sort') || 'discount';
   const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10) || 1);
   const fresh = url.searchParams.get('fresh') === '1';
@@ -628,8 +642,12 @@ export async function nativeApi(path, options = {}) {
     }
   }
 
+  const NATIONWIDE_SITES = new Set(['basalam', 'digikala']);
   const tasks = [];
-  for (const key of siteKeys) for (const loc of locs) tasks.push({ key, loc });
+  for (const key of siteKeys) {
+    const targetLocs = NATIONWIDE_SITES.has(key) ? [locs[0]] : locs;
+    for (const loc of targetLocs) tasks.push({ key, loc });
+  }
   const settled = await Promise.allSettled(
     tasks.map(({ key, loc }) => {
       const mod = adapters[key].mod;
@@ -655,28 +673,49 @@ export async function nativeApi(path, options = {}) {
   const notes = [];
   let hasMore = false;
 
+  const multi = locs.length > 1;
+  const addError = (key, loc, err) => {
+    const suffix = multi && !NATIONWIDE_SITES.has(key) ? ` — آدرس: ${loc.label}` : '';
+    const message = (err?.message || 'خطای اتصال') + suffix;
+    if (!errors.some((e) => e.site === key && e.message === message)) {
+      errors.push({ site: key, siteName: adapters[key].name, message });
+    }
+  };
+  const addNote = (site, message) => {
+    if (!notes.some((n) => n.site === site && n.message === message)) notes.push({ site, message });
+  };
   settled.forEach((r, i) => {
     const { key, loc } = tasks[i];
     if (r.status === 'fulfilled') {
       const value = r.value;
       const list = Array.isArray(value) ? value : value.offers || [];
       if (!Array.isArray(value) && value.hasMore) hasMore = true;
-      if (locs.length > 1) {
+      if (multi) {
+        const isNationwide = NATIONWIDE_SITES.has(key);
         for (const o of list) {
-          o.addressLabel = loc.label;
-          o.addressId = loc.id;
+          o.addressLabel = isNationwide ? 'ارسال سراسری' : loc.label;
+          o.addressId = isNationwide ? 'nationwide' : loc.id;
         }
       }
       offers.push(...list);
       if (!Array.isArray(value) && value.authExpired) {
-        notes.push({ site: key, message: 'نشست ورود منقضی شده؛ جستجو به‌صورت مهمان انجام شد' });
+        addNote(key, 'نشست ورود منقضی شده؛ جستجو به‌صورت مهمان انجام شد');
       } else if (!Array.isArray(value) && value.mode === 'category') {
-        notes.push({ site: key, message: 'بدون ورود، جستجوی اکالا فقط بر اساس دسته‌بندی‌ها انجام شد' });
+        addNote(key, 'بدون ورود، جستجوی اکالا فقط بر اساس دسته‌بندی‌ها انجام شد');
+      }
+      if (adapterMode === 'search' && key === 'snapp' && !list.length) {
+        addNote(key, 'در این آدرس نتیجه‌ای ندارد؛ اسنپ‌مارکت فقط در بعضی شهرها فروشگاه دارد');
       }
     } else {
-      errors.push({ site: key, siteName: adapters[key].name, message: r.reason?.message || 'خطای اتصال' });
+      addError(key, loc, r.reason);
     }
   });
+  if (siteKeys.includes('basalam')) {
+    addNote('basalam', 'باسلام فقط کالاهای دارای تخفیف را نشان می‌دهد');
+  }
+  if (siteKeys.includes('snappfood') && (adapterMode === 'deals' || adapterMode === 'amazing') && !offers.some((o) => o.site === 'snappfood')) {
+    addNote('snappfood', 'فود پارتی اسنپ فود در این ساعت فعال نیست یا در این آدرس رستورانی ندارد');
+  }
 
   let finalOffers = agg.dedupeOffers(offers);
   if (mode === 'amazing' && query.length >= 2) {
@@ -704,7 +743,14 @@ export async function nativeApi(path, options = {}) {
     updatedAt: new Date().toISOString(),
   };
   if (mode === 'search' && url.searchParams.get('flat') === '1') {
-    payload.offers = [...finalOffers]
+    const byProduct = new Map();
+    for (const o of agg.filterMatchingOffers(finalOffers, query)) {
+      const key = `${o.site}:${o.shop}:${o.id}`;
+      const prev = byProduct.get(key);
+      if (!prev || o.final < prev.final) byProduct.set(key, o);
+    }
+    payload.rawCount = finalOffers.length;
+    payload.offers = [...byProduct.values()]
       .sort((a, b) => a.final - b.final || (b.discountPct || 0) - (a.discountPct || 0))
       .slice(0, 80);
   }

@@ -60,6 +60,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingBackupContent: String? = null
+    @Volatile
+    private var activityDestroyed = false
 
     private val cookieStore = mutableListOf<Cookie>()
 
@@ -161,13 +163,21 @@ class MainActivity : AppCompatActivity() {
         val content = pendingBackupContent
         pendingBackupContent = null
         if (result.resultCode == RESULT_OK && result.data?.data != null && content != null) {
-            try {
-                contentResolver.openOutputStream(result.data!!.data!!)?.use { out ->
-                    out.write(content.toByteArray(Charsets.UTF_8))
+            val uri = result.data!!.data!!
+            ioExecutor.execute {
+                val ok = try {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    } != null
+                } catch (_: Throwable) {
+                    false
                 }
-                Toast.makeText(this, "فایل پشتیبان کامل ذخیره شد", Toast.LENGTH_SHORT).show()
-            } catch (err: Throwable) {
-                Toast.makeText(this, "ذخیره فایل پشتیبان ناموفق بود", Toast.LENGTH_SHORT).show()
+                runOnUiThread {
+                    if (!activityDestroyed && !isDestroyed) {
+                        val msg = if (ok) "فایل پشتیبان کامل ذخیره شد" else "ذخیره فایل پشتیبان ناموفق بود"
+                        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }
@@ -282,6 +292,7 @@ class MainActivity : AppCompatActivity() {
                 if (hasFine || hasCoarse) {
                     callback.invoke(origin, true, false)
                 } else {
+                    pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
                     pendingGeoOrigin = origin
                     pendingGeoCallback = callback
                     locationPermissionLauncher.launch(
@@ -343,6 +354,7 @@ class MainActivity : AppCompatActivity() {
                 if (needed.isEmpty()) {
                     request.grant(allowed.toTypedArray())
                 } else {
+                    pendingWebPermissionRequest?.deny()
                     pendingWebPermissionRequest = request
                     mediaPermissionLauncher.launch(needed.toTypedArray())
                 }
@@ -430,7 +442,7 @@ class MainActivity : AppCompatActivity() {
         val payload = JSONObject.quote(result.toString())
         val cbId = JSONObject.quote(callbackId)
         runOnUiThread {
-            if (!isDestroyed) {
+            if (!activityDestroyed && !isDestroyed) {
                 webView.evaluateJavascript(
                     "window.__takhfifResolveApk && window.__takhfifResolveApk($cbId, $payload)",
                     null
@@ -440,6 +452,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activityDestroyed = true
+        pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
+        pendingGeoCallback = null
+        pendingGeoOrigin = null
+        pendingWebPermissionRequest?.deny()
+        pendingWebPermissionRequest = null
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = null
         ioExecutor.shutdownNow()
         webView.destroy()
         super.onDestroy()
@@ -453,9 +473,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "2.8.4"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.0.0"
             } catch (_: Throwable) {
-                "2.8.4"
+                "3.0.0"
             }
         }
 
@@ -470,7 +490,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                2080001
+                3000001
             }
         }
 
@@ -511,7 +531,7 @@ class MainActivity : AppCompatActivity() {
 
                     val request = Request.Builder()
                         .url(target)
-                        .header("User-Agent", "takhfif-yab/2.8")
+                        .header("User-Agent", "takhfif-yab/3.0")
                         .build()
                     httpClient.newCall(request).execute().use { resp ->
                         if (!resp.isSuccessful) throw IOException("پاسخ نامعتبر از سرور (HTTP ${resp.code})")
@@ -662,7 +682,7 @@ class MainActivity : AppCompatActivity() {
                 val payload = JSONObject.quote(result.toString())
                 val cbId = JSONObject.quote(callbackId)
                 runOnUiThread {
-                    if (!isDestroyed) {
+                    if (!activityDestroyed && !isDestroyed) {
                         webView.evaluateJavascript(
                             "window.__takhfifResolveHttp && window.__takhfifResolveHttp($cbId, $payload)",
                             null

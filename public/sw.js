@@ -1,4 +1,4 @@
-const CACHE = 'takhfif-yab-v2.8.4';
+const CACHE = 'takhfif-yab-v3.0.0';
 const IMAGE_CACHE = 'takhfif-yab-images-v1';
 const IMAGE_META_CACHE = 'takhfif-yab-image-meta-v1';
 const IMAGE_CACHE_MAX = 300;
@@ -23,6 +23,8 @@ const SHELL = [
   './fonts/Vazirmatn-SemiBold.woff2',
   './fonts/Vazirmatn-Bold.woff2',
   './fonts/Vazirmatn-ExtraBold.woff2',
+  './vendor/leaflet/leaflet.js',
+  './vendor/leaflet/leaflet.css',
 ];
 
 self.addEventListener('install', (event) => {
@@ -110,37 +112,37 @@ async function trimImageCache(cache) {
   }
 }
 
-function cacheImagePut(event, cache, req, res) {
-  if (!res || !(res.ok || res.type === 'opaque')) return;
+function putImage(cache, req, res) {
+  if (!res || !(res.ok || res.type === 'opaque')) return Promise.resolve();
   const copy = res.clone();
-  event.waitUntil(
-    cache
-      .put(req, copy)
-      .then(() => writeImageTime(req.url, Date.now()))
-      .then(() => trimImageCache(cache))
-      .catch(() => {}),
-  );
+  return cache
+    .put(req, copy)
+    .then(() => writeImageTime(req.url, Date.now()))
+    .then(() => trimImageCache(cache))
+    .catch(() => {});
 }
 
 // Images are served cache-first. Entries older than IMAGE_TTL_MS are shown from cache
 // and refreshed in the background so product photos do not stay stale forever.
-async function imageCacheFirst(event) {
+function imageCacheFirst(event) {
   const req = event.request;
-  const cache = await caches.open(IMAGE_CACHE);
-  const hit = await cache.match(req, { ignoreVary: true });
-  if (hit) {
-    const at = await readImageTime(req.url);
-    if (at && Date.now() - at < IMAGE_TTL_MS) return hit;
-    event.waitUntil(
-      fetch(req)
-        .then((res) => cacheImagePut(event, cache, req, res))
-        .catch(() => {}),
-    );
-    return hit;
-  }
-  const res = await fetch(req);
-  cacheImagePut(event, cache, req, res);
-  return res;
+  let refreshPromise = null;
+  const responsePromise = caches.open(IMAGE_CACHE).then(async (cache) => {
+    const hit = await cache.match(req, { ignoreVary: true });
+    if (hit) {
+      const at = await readImageTime(req.url);
+      if (at && Date.now() - at < IMAGE_TTL_MS) return hit;
+      refreshPromise = fetch(req)
+        .then((res) => putImage(cache, req, res))
+        .catch(() => {});
+      return hit;
+    }
+    const res = await fetch(req);
+    refreshPromise = putImage(cache, req, res);
+    return res;
+  });
+  event.waitUntil(responsePromise.then(() => refreshPromise).catch(() => {}));
+  return responsePromise;
 }
 
 self.addEventListener('fetch', (event) => {

@@ -66,7 +66,7 @@ function parseLocsParam(url) {
 }
 import { HttpError, rawFetch } from './lib/http.js';
 import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
-import { groupOffers, sortGroups, dedupeOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
+import { groupOffers, sortGroups, dedupeOffers, filterMatchingOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
 import * as jet from './lib/sites/jet.js';
 import * as okala from './lib/sites/okala.js';
 import * as snapp from './lib/sites/snapp.js';
@@ -95,6 +95,7 @@ const ADAPTERS = {
 };
 
 const DEFAULT_SITES = ['jet', 'okala', 'snapp', 'snappfood', 'basalam', 'digikala'];
+const NATIONWIDE_SITES = new Set(['basalam', 'digikala']);
 
 // Product categories with cohesive Material-style SVG icon identifiers.
 const CATEGORIES = [
@@ -152,6 +153,25 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
+function assertSameOrigin(req) {
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    throw new HttpError('درخواست از مبدا نامعتبر مجاز نیست', 403);
+  }
+  const origin = req.headers.origin;
+  if (!origin) return;
+  let originHost = '';
+  try {
+    originHost = new URL(String(origin)).host.toLowerCase();
+  } catch {
+    throw new HttpError('درخواست از مبدا نامعتبر مجاز نیست', 403);
+  }
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  if (rawHost && originHost !== rawHost) {
+    throw new HttpError('درخواست از مبدا نامعتبر مجاز نیست', 403);
+  }
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -199,7 +219,10 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
   const session = getState();
   const multi = locs.length > 1;
   const tasks = [];
-  for (const key of siteKeys) for (const loc of locs) tasks.push({ key, loc });
+  for (const key of siteKeys) {
+    const targetLocs = NATIONWIDE_SITES.has(key) ? [locs[0]] : locs;
+    for (const loc of targetLocs) tasks.push({ key, loc });
+  }
   const settled = await Promise.allSettled(
     tasks.map(async ({ key, loc }) => {
       const adapter = ADAPTERS[key];
@@ -222,7 +245,8 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
   const notes = [];
   let hasMore = false;
   const addError = (key, loc, err) => {
-    const message = friendlySiteError(key, err) + (multi ? ` — آدرس: ${loc.label}` : '');
+    const suffix = multi && !NATIONWIDE_SITES.has(key) ? ` — آدرس: ${loc.label}` : '';
+    const message = friendlySiteError(key, err) + suffix;
     if (!errors.some((e) => e.site === key && e.message === message)) {
       errors.push({ site: key, siteName: ADAPTERS[key].name, message });
     }
@@ -237,9 +261,10 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
       const list = Array.isArray(value) ? value : value.offers || [];
       if (!Array.isArray(value) && value.hasMore) hasMore = true;
       if (multi) {
+        const isNationwide = NATIONWIDE_SITES.has(key);
         for (const offer of list) {
-          offer.addressLabel = loc.label;
-          offer.addressId = loc.id;
+          offer.addressLabel = isNationwide ? 'ارسال سراسری' : loc.label;
+          offer.addressId = isNationwide ? 'nationwide' : loc.id;
         }
       }
       offers.push(...list);
@@ -297,12 +322,16 @@ function searchLocations() {
 function saveAddress(address) {
   const s = getState();
   const list = [...s.addresses];
-  const same = list.find(
-    (a) =>
-      (Number(a.lat).toFixed(4) === Number(address.lat).toFixed(4) &&
-        Number(a.lon).toFixed(4) === Number(address.lon).toFixed(4)) ||
-      a.label === address.label,
-  );
+  const same = list.find((a) => {
+    const aLat = Number(a.lat);
+    const aLon = Number(a.lon);
+    const bLat = Number(address.lat);
+    const bLon = Number(address.lon);
+    const sameCoords = aLat.toFixed(4) === bLat.toFixed(4) && aLon.toFixed(4) === bLon.toFixed(4);
+    const nearSameLabel =
+      a.label === address.label && Math.abs(aLat - bLat) <= 0.01 && Math.abs(aLon - bLon) <= 0.01;
+    return sameCoords || nearSameLabel;
+  });
   const entry = same ? { ...same, ...address } : { id: randomUUID(), ...address };
   const idx = list.findIndex((a) => a.id === entry.id);
   if (idx >= 0) list[idx] = entry;
@@ -540,7 +569,14 @@ async function handleApi(req, res, url) {
       : `نتیجه جستجو برای «${q}»`;
     const data = buildResponse({ title, mode: 'search', offers, sort, errors, notes, locs, page, hasMore });
     if (flat) {
-      data.offers = [...offers]
+      const byProduct = new Map();
+      for (const o of filterMatchingOffers(offers, q)) {
+        const key = `${o.site}:${o.shop}:${o.id}`;
+        const prev = byProduct.get(key);
+        if (!prev || o.final < prev.final) byProduct.set(key, o);
+      }
+      data.rawCount = offers.length;
+      data.offers = [...byProduct.values()]
         .sort((a, b) => a.final - b.final || (b.discountPct || 0) - (a.discountPct || 0))
         .slice(0, 80);
     }
@@ -549,6 +585,7 @@ async function handleApi(req, res, url) {
   }
 
   if (route === 'GET /api/backup') {
+    assertSameOrigin(req);
     return sendJson(res, 200, {
       app: 'takhfif-yab',
       exportedAt: new Date().toISOString(),
@@ -557,6 +594,7 @@ async function handleApi(req, res, url) {
   }
 
   if (route === 'POST /api/backup') {
+    assertSameOrigin(req);
     const body = await readBody(req);
     if (!body || typeof body !== 'object' || (body.app && body.app !== 'takhfif-yab')) {
       throw new HttpError('فایل پشتیبان معتبر نیست', 400);
@@ -662,7 +700,7 @@ async function handleApi(req, res, url) {
       const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/2.8',
+          'User-Agent': 'takhfif-yab/3.0',
         },
         signal: controller.signal,
       });
@@ -774,7 +812,7 @@ async function handleApi(req, res, url) {
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
       const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
-        headers: { 'User-Agent': 'takhfif-yab/2.8 (amin.aghazadeh0098@gmail.com)' },
+        headers: { 'User-Agent': 'takhfif-yab/3.0 (amin.aghazadeh0098@gmail.com)' },
         signal: controller.signal,
       });
       if (!offRes.ok) {
@@ -805,7 +843,13 @@ async function handleApi(req, res, url) {
 }
 
 function serveStatic(req, res, url) {
-  let rel = decodeURIComponent(url.pathname);
+  let rel;
+  try {
+    rel = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Bad Request');
+  }
   if (rel === '/') rel = '/index.html';
   const filePath = path.resolve(PUBLIC_DIR, `.${rel}`);
   if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) {
