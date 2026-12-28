@@ -6,6 +6,7 @@ import {
   tokenize,
   dedupeOffers,
   filterMatchingOffers,
+  mergeFlatProvinceOffers,
   similarity,
   extractUnitPrice,
   canonicalProductKey,
@@ -169,4 +170,35 @@ test('filterMatchingOffers keeps matching product offers and excludes unrelated 
   assert.deepEqual(matched.map((m) => m.id), ['1', '2']);
 });
 
+test('mergeFlatProvinceOffers keeps both cheaper amazing offer and regular offer from same store', () => {
+  const target = 'نوشابه کوکاکولا 1.5 لیتری';
+  const regular = [
+    offer({ id: 's1', site: 'snapp', shop: 'هایپر گیل', title: 'نوشابه کوکاکولا 1.5 لیتری', final: 25000, discountPct: 20 }),
+    offer({ id: 's2', site: 'okala', shop: 'باستان', title: 'نوشابه کوکاکولا 1.5 لیتری', final: 28000, discountPct: 10 }),
+  ];
+  const amazing = [
+    offer({ id: 's1', site: 'snapp', shop: 'هایپر گیل', title: 'نوشابه کوکاکولا 1.5 لیتری', final: 20000, discountPct: 35, orderLimit: 2 }),
+    offer({ id: 's2', site: 'okala', shop: 'باستان', title: 'نوشابه کوکاکولا 1.5 لیتری', final: 28000, discountPct: 10 }),
+    offer({ id: 'u1', site: 'snapp', shop: 'هایپر گیل', title: 'نوشابه فانتا 1.5 لیتری', final: 15000, discountPct: 40 }),
+  ];
+  const res = mergeFlatProvinceOffers(regular, amazing, target);
+  assert.equal(res.offers.length, 3);
+  assert.equal(res.amazingCount, 1);
+  assert.equal(res.offers[0].final, 20000);
+  assert.equal(res.offers[0].isAmazing, true);
+  assert.equal(res.offers[0].orderLimit, 2);
+  assert.equal(res.offers[1].final, 25000);
+  assert.equal(res.offers[1].hasAmazingVariant, true);
+  assert.equal(res.offers[2].final, 28000);
+});
 
+test('sortGroups supports total_cost ordering by product price plus delivery fee', () => {
+  const groups = [
+    { id: 'a', best: offer({ id: 'a', final: 40000, deliveryFee: 25000 }) },
+    { id: 'b', best: offer({ id: 'b', final: 50000, deliveryFee: 0 }) },
+    { id: 'c', best: offer({ id: 'c', final: 42000, deliveryFee: 10000 }) },
+    { id: 'd', best: offer({ id: 'd', final: 30000, deliveryFee: null }) },
+  ];
+  const sorted = sortGroups(groups, 'total_cost');
+  assert.deepEqual(sorted.map((g) => g.id), ['b', 'c', 'a', 'd']);
+});

@@ -21,8 +21,16 @@
         const savedTheme = localStorage.getItem('takhfif:theme');
         if (savedTheme === 'dark' || savedTheme === '"dark"') document.documentElement.dataset.theme = 'dark';
         const savedPalette = localStorage.getItem('takhfif:palette');
-        if (savedPalette && ['ocean', 'emerald', 'violet', 'amber'].includes(savedPalette)) {
+        if (savedPalette && ['ocean', 'emerald', 'violet', 'amber', 'rose', 'teal', 'indigo', 'sage'].includes(savedPalette)) {
           document.documentElement.dataset.palette = savedPalette;
+        }
+        const savedIconStyle = localStorage.getItem('takhfif:iconStyle');
+        if (savedIconStyle && ['bold', 'soft', 'minimal'].includes(savedIconStyle)) {
+          document.documentElement.dataset.iconStyle = savedIconStyle;
+        }
+        const savedSurfaceStyle = localStorage.getItem('takhfif:surfaceStyle');
+        if (savedSurfaceStyle && ['glass', 'sharp', 'pillowy'].includes(savedSurfaceStyle)) {
+          document.documentElement.dataset.surfaceStyle = savedSurfaceStyle;
         }
       } catch (e) {}
     </script>
@@ -73,7 +81,7 @@
           <img src="./icon.svg" alt="" width="36" height="36" />
           <div>
             <strong>تخفیف‌یاب</strong>
-            <small id="sidebarVersion">نسخه ۳.۰.۰</small>
+            <small id="sidebarVersion">نسخه ۳.۱.۰</small>
           </div>
         </div>
         <button id="sidebarCloseBtn" class="modal-close" type="button" aria-label="بستن منو">
@@ -168,6 +176,10 @@
         <div class="toolbar-primary">
           <div class="sort-rail" id="sortChips" role="tablist" aria-label="مرتب‌سازی"></div>
           <div class="toolbar-controls">
+            <button id="amazingOnlyChip" class="control-btn" type="button" aria-pressed="false">
+              <span class="icon-slot" data-icon="bolt"></span>
+              <span>فقط شگفت‌انگیز</span>
+            </button>
             <button id="freeDeliveryChip" class="control-btn" type="button" aria-pressed="false">
               <span class="icon-slot" data-icon="truck"></span>
               <span>ارسال رایگان</span>
@@ -299,6 +311,13 @@
 
           <label class="switch-row">
             <span>
+              <strong>فقط شگفت‌انگیزها</strong>
+              <small>نمایش کالاهایی که تخفیف شگفت‌انگیز دارند</small>
+            </span>
+            <input id="amazingOnly" type="checkbox" />
+          </label>
+          <label class="switch-row">
+            <span>
               <strong>فقط ارسال رایگان</strong>
               <small>نمایش کالاهایی که هزینه ارسال صفر دارند</small>
             </span>
@@ -330,6 +349,17 @@
           </button>
         </div>
         <div class="sheet-body">
+          <div class="address-name-block">
+            <div class="address-name-row">
+              <input id="addressNameInput" type="text" maxlength="40" placeholder="نام دلخواه آدرس (اختیاری؛ مثلاً خانه، محل کار)" autocomplete="off" />
+            </div>
+            <div class="address-name-presets" aria-label="نام‌های پیشنهادی آدرس">
+              <button type="button" class="address-name-chip" data-addr-name-preset="خانه">خانه</button>
+              <button type="button" class="address-name-chip" data-addr-name-preset="محل کار">محل کار</button>
+              <button type="button" class="address-name-chip" data-addr-name-preset="فروشگاه">فروشگاه</button>
+              <button type="button" class="address-name-chip" data-addr-name-preset="خانواده">خانواده</button>
+            </div>
+          </div>
           <div class="address-search-row">
             <input id="addressInput" type="text" placeholder="نام محله یا شهر؛ مثلاً تهران، ونک" autocomplete="off" />
             <button id="addressBtn" class="btn primary" type="button">ثبت</button>
@@ -397,7 +427,11 @@
           <section class="appearance-card" aria-label="ظاهر و تم">
             <div class="data-tools-head">
               <span class="icon-slot" data-icon="palette"></span>
-              <strong>ظاهر، تم و حالت نمایش</strong>
+              <strong>ظاهر، تم کامل، آیکون‌ها و حالت نمایش</strong>
+            </div>
+            <div class="appearance-group">
+              <span class="field-label">تم‌های آماده (یک‌کلیکی)</span>
+              <div class="preset-theme-grid" id="themePresetOptions"></div>
             </div>
             <div class="appearance-group">
               <span class="field-label">حالت روشن یا تاریک</span>
@@ -407,11 +441,19 @@
               </div>
             </div>
             <div class="appearance-group">
-              <span class="field-label">رنگ تم</span>
+              <span class="field-label">رنگ‌بندی تم</span>
               <div class="palette-grid" id="paletteSwatches"></div>
             </div>
             <div class="appearance-group">
-              <span class="field-label">حالت نمایش کارت‌ها</span>
+              <span class="field-label">سبک آیکون‌ها</span>
+              <div class="icon-style-grid" id="iconStyleOptions"></div>
+            </div>
+            <div class="appearance-group">
+              <span class="field-label">مدل کارت‌ها و سطح‌ها</span>
+              <div class="surface-style-grid" id="surfaceStyleOptions"></div>
+            </div>
+            <div class="appearance-group">
+              <span class="field-label">چیدمان کارت‌ها</span>
               <div class="view-mode-grid" id="viewModeOptions"></div>
             </div>
           </section>
@@ -454,7 +496,7 @@
               <div>
                 <div class="about-title-row">
                   <strong>تخفیف‌یاب</strong>
-                  <span class="about-version" id="aboutVersion">نسخه ۳.۰.۰</span>
+                  <span class="about-version" id="aboutVersion">نسخه ۳.۱.۰</span>
                 </div>
                 <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
               </div>
@@ -474,27 +516,27 @@
             <div class="about-notes">
               <div class="about-notes-title">
                 <span class="icon-slot" data-icon="info"></span>
-                <span>تغییرات نسخه ۳.۰.۰</span>
+                <span>تغییرات نسخه ۳.۱.۰</span>
               </div>
               <p class="about-notes-lead">
-                نسخه ۳.۰.۰ با تمرکز بر دقت بیشتر مقایسه قیمت‌ها، تجربه کاربری روان‌تر و رفع اشکالات نسخه قبل منتشر شد:
+                نسخه ۳.۱.۰ با استودیوی کامل شخصی‌سازی ظاهر، منوی لمس طولانی موبایل، بهبود نمایش هزینه ارسال و جستجوی دقیق‌تر شگفت‌انگیزها منتشر شد:
               </p>
               <div class="about-notes-group">
                 <strong>اضافه‌شده و بهبودیافته</strong>
                 <ul class="about-notes-list">
-                  <li>جستجوی هوشمند «ارزان‌ترین در کل استان»: تطبیق دقیق بر اساس نام و وزن/حجم کالا تا فقط پیشنهادهای مرتبط نمایش داده شوند.</li>
-                  <li>نمایش فروشگاه‌های سراسری (مثل باسلام و دیجی‌کالا) فقط یک‌بار با برچسب «ارسال سراسری» به‌جای تکرار برای هر شهر.</li>
-                  <li>محاسبه دقیق‌تر قیمت هر کیلو، لیتر یا عدد در کالاهای چندتایی و بسته‌ای برای مقایسه واقعی‌تر.</li>
-                  <li>حفظ بهتر کالاهای نمایش‌داده‌شده در صفحه فروشگاه و نمایش پیام‌های روشن‌تر هنگام نبود نتیجه دقیق.</li>
-                  <li>ارتقای امنیت پشتیبان‌گیری و بازیابی اطلاعات، و رفع اشکالات متعدد در نمایش قیمت‌ها و فیلترها.</li>
+                  <li>منوی سریع شناور در موبایل: با نگه داشتن انگشت روی هر کارت محصول، گزینه‌های علاقه‌مندی‌ها، سبد خرید، اشتراک‌گذاری و مشاهده کالا به‌صورت پاپ‌آپ زیبا باز می‌شوند.</li>
+                  <li>تم‌های کامل جدید: ۵ تم آماده یک‌کلیکی (استاندارد، شب نئونی، نُردیک، غروب گرم و جنگل آرام) که رنگ، آیکون‌ها، مدل کارت‌ها و چیدمان را همزمان تغییر می‌دهند.</li>
+                  <li>۴ رنگ جدید (رزگلد، آبی‌نفتی، نیلی و زیتونی)، ۴ سبک آیکون (خطی، ضخیم، نرم و مینیمال) و ۴ مدل نمایش کارت (مدرن، شیشه‌ای، هندسی و حبابی) با ذخیره خودکار در پشتیبان.</li>
+                  <li>نمایش دقیق‌تر هزینه و زمان ارسال روی کارت محصولات، حالت فشرده و داخل سبد خرید.</li>
+                  <li>بررسی همزمان تخفیف‌های شگفت‌انگیز در جستجوی «ارزان‌ترین در کل استان» با علامت صاعقه کنار نام کالا.</li>
+                  <li>افزودن انیمیشن روان پرواز کالا به سمت آیکون سبد خرید و علاقه‌مندی‌ها.</li>
                 </ul>
               </div>
               <div class="about-notes-group">
-                <strong>حذف‌شده و پاک‌سازی‌شده</strong>
+                <strong>حذف‌شده و ساده‌سازی‌شده</strong>
                 <ul class="about-notes-list">
-                  <li>حذف کالاهای نامرتبط و ردیف‌های تکراری فروشگاه‌های سراسری از لیست مقایسه استانی.</li>
-                  <li>حذف توضیحات فنی قدیمی از بخش درباره برنامه و جایگزینی با راهنمای ساده برای کاربران.</li>
-                  <li>هیچ قابلیت کاربری حذف نشده و تمام امکانات قبلی (اسکن بارکد، تم‌های رنگی، حالت‌های نمایش، سبد خرید، علاقه‌مندی‌ها و پشتیبان‌گیری) حفظ شده‌اند.</li>
+                  <li>حذف سه دکمه قلب، سبد خرید و اشتراک از روی کارت‌ها در موبایل برای خلوت‌تر شدن صفحه (همگی با نگه داشتن روی کارت در دسترس هستند).</li>
+                  <li>حذف متن طولانی محدودیت تعداد در پیشنهادهای شگفت‌انگیز و جایگزینی با آیکون جمع‌وجور کنار نام کالا.</li>
                 </ul>
               </div>
             </div>
@@ -647,6 +689,13 @@
           <button class="modal-close" data-close="favModal" aria-label="بستن"><span class="icon-slot" data-icon="close"></span></button>
         </div>
         <div class="sheet-body">
+          <div class="fav-check-bar">
+            <button id="checkFavPricesBtn" class="btn ghost btn-sm" type="button">
+              <span class="icon-slot" data-icon="refresh"></span>
+              <span>بررسی افت قیمت</span>
+            </button>
+            <span id="favCheckStatus" class="hint fav-check-status"></span>
+          </div>
           <div id="favList" class="list-modal"></div>
         </div>
       </div>
@@ -665,7 +714,11 @@
           <div id="cartList" class="list-modal"></div>
           <div id="cartSummary" class="cart-summary"></div>
         </div>
-        <div class="sheet-footer">
+        <div class="sheet-footer cart-footer-actions">
+          <button id="compareCartAddressesBtn" class="btn ghost hidden" type="button">
+            <span class="icon-slot" data-icon="pin"></span>
+            <span>مقایسه سبد در آدرس‌ها</span>
+          </button>
           <button id="shareCartTextBtn" class="btn ghost" type="button">
             <span class="icon-slot" data-icon="copy"></span>
             <span>کپی / اشتراک‌گذاری لیست</span>
@@ -775,6 +828,93 @@
             <input id="barcodeManualInput" type="text" inputmode="numeric" placeholder="یا بارکد ۸ تا ۱۴ رقمی را وارد کنید" autocomplete="off" dir="ltr" />
             <button id="barcodeManualBtn" class="btn primary" type="button">جستجو</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Long-Press Quick-Action Popup -->
+    <div id="cardQuickBackdrop" class="card-quick-backdrop hidden" aria-hidden="true">
+      <div id="cardQuickPopup" class="card-quick-popup" role="dialog" aria-modal="true" aria-label="عملیات سریع کالا">
+        <div class="card-quick-head">
+          <div id="cardQuickThumb" class="card-quick-thumb"></div>
+          <div class="card-quick-info">
+            <div id="cardQuickTitle" class="card-quick-title"></div>
+            <div id="cardQuickMeta" class="card-quick-meta"></div>
+          </div>
+          <button id="cardQuickCloseBtn" class="modal-close card-quick-close" type="button" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="card-quick-actions" id="cardQuickActions">
+          <button type="button" class="card-quick-btn" data-quick-action="fav">
+            <span class="card-quick-icon" id="cardQuickFavIcon"></span>
+            <span id="cardQuickFavLabel">علاقه‌مندی‌ها</span>
+          </button>
+          <button type="button" class="card-quick-btn" data-quick-action="cart">
+            <span class="card-quick-icon" id="cardQuickCartIcon"></span>
+            <span>سبد خرید</span>
+          </button>
+          <button type="button" class="card-quick-btn" data-quick-action="share">
+            <span class="card-quick-icon" id="cardQuickShareIcon"></span>
+            <span>اشتراک</span>
+          </button>
+          <button type="button" class="card-quick-btn" data-quick-action="view">
+            <span class="card-quick-icon" id="cardQuickViewIcon"></span>
+            <span>مشاهده</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-Address Quick Comparison Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="multiAddrModal">
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="multiAddrTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="multiAddrTitle">مقایسه سریع بین آدرس‌ها</h2>
+          <button class="modal-close" data-close="multiAddrModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <p id="multiAddrSubtitle" class="hint multi-addr-subtitle"></p>
+          <div id="multiAddrStatus" class="multi-addr-status hidden"></div>
+          <div id="multiAddrResults" class="multi-addr-results"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visual Discount Share Card Modal -->
+    <div class="modal-backdrop hidden" id="shareCardModal">
+      <div class="sheet share-card-sheet" role="dialog" aria-modal="true" aria-labelledby="shareCardModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2 id="shareCardModalTitle">کارت تصویری تخفیف</h2>
+          <button class="modal-close" data-close="shareCardModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div class="share-card-preview-wrap">
+            <canvas id="shareCardCanvas" width="900" height="1080" hidden></canvas>
+            <img id="shareCardPreview" class="share-card-img" alt="پیش‌نمایش کارت تخفیف" hidden />
+            <div id="shareCardLoading" class="share-card-loading">در حال ساخت کارت تصویری…</div>
+          </div>
+          <div id="shareCardStatus" class="hint share-card-status"></div>
+        </div>
+        <div class="sheet-footer share-card-actions">
+          <button id="shareCardImageBtn" class="btn primary" type="button">
+            <span class="icon-slot" data-icon="share"></span>
+            <span>ارسال تصویر</span>
+          </button>
+          <button id="shareCardDownloadBtn" class="btn ghost" type="button">
+            <span class="icon-slot" data-icon="download"></span>
+            <span>ذخیره تصویر</span>
+          </button>
+          <button id="shareCardLinkBtn" class="btn ghost" type="button">
+            <span class="icon-slot" data-icon="copy"></span>
+            <span>لینک متنی</span>
+          </button>
         </div>
       </div>
     </div>

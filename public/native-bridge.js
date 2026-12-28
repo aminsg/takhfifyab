@@ -10,7 +10,8 @@ const SECURE_STATE_KEY = 'takhfif_secure_state_v1';
 
 const CATEGORIES = [
   { id: 'dairy', title: 'لبنیات', icon: 'dairy', query: 'لبنیات' },
-  { id: 'protein', title: 'گوشت و پروتئین', icon: 'protein', query: 'گوشت', business: 'meat_shop' },
+  { id: 'protein', title: 'پروتئینی و گوشتی', icon: 'protein', query: 'گوشت پروتئین', business: 'meat_shop' },
+  { id: 'poultry_fish', title: 'مرغ و ماهی', icon: 'fish', query: 'مرغ ماهی' },
   { id: 'fruit', title: 'میوه و سبزیجات', icon: 'fruit', query: 'میوه', business: 'produce' },
   { id: 'drinks', title: 'نوشیدنی‌ها', icon: 'drinks', query: 'نوشیدنی' },
   { id: 'snacks', title: 'تنقلات', icon: 'snacks', query: 'تنقلات' },
@@ -313,6 +314,8 @@ export async function nativeApi(path, options = {}) {
       const found = await geo.geocodeAddress(body.query);
       addr = { label: found.label, lat: found.lat, lon: found.lon };
     }
+    const name = String(body.name || '').trim().slice(0, 40);
+    if (name) addr.name = name;
     const existing = s.addresses.find((a) => {
       const aLat = Number(a.lat);
       const aLon = Number(a.lon);
@@ -322,7 +325,8 @@ export async function nativeApi(path, options = {}) {
       const nearSameLabel = a.label === addr.label && Math.abs(aLat - bLat) <= 0.01 && Math.abs(aLon - bLon) <= 0.01;
       return sameCoords || nearSameLabel;
     });
-    const entry = existing ? { ...existing, ...addr } : { id: makeUuid(), ...addr };
+    const entry = existing ? { ...existing, ...addr, name: addr.name || existing.name || '' } : { id: makeUuid(), ...addr };
+    if (!entry.name) delete entry.name;
     s.addresses = existing ? s.addresses.map((a) => (a.id === entry.id ? entry : a)) : [...s.addresses, entry];
     s.address = entry;
     saveLocalState(s);
@@ -360,11 +364,18 @@ export async function nativeApi(path, options = {}) {
 
   if (route === 'POST /api/addresses/rename') {
     const id = String(body.id || '');
-    const label = String(body.label || '').trim().slice(0, 80);
-    if (!label) throw new Error('نام آدرس را وارد کنید');
+    const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
+    const name = hasName ? String(body.name || '').trim().slice(0, 40) : undefined;
+    const label = body.label !== undefined ? String(body.label || '').trim().slice(0, 80) : undefined;
+    if (label !== undefined && !label && !hasName) throw new Error('نام یا نشانی آدرس را وارد کنید');
     const found = s.addresses.find((a) => a.id === id);
     if (!found) throw new Error('آدرس پیدا نشد');
-    const updated = { ...found, label };
+    const updated = { ...found };
+    if (label) updated.label = label;
+    if (hasName) {
+      if (name) updated.name = name;
+      else delete updated.name;
+    }
     s.addresses = s.addresses.map((a) => (a.id === id ? updated : a));
     if (s.address.id === id) s.address = updated;
     saveLocalState(s);
@@ -407,7 +418,7 @@ export async function nativeApi(path, options = {}) {
       const ghRes = await globalThis.__takhfifFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/3.0',
+          'User-Agent': 'takhfif-yab/3.1',
         },
       });
       if (ghRes.status === 404) {
@@ -509,7 +520,7 @@ export async function nativeApi(path, options = {}) {
     try {
       const offRes = await globalThis.__takhfifFetch(
         `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`,
-        { headers: { 'User-Agent': 'takhfif-yab/3.0 (amin.aghazadeh0098@gmail.com)' } },
+        { headers: { 'User-Agent': 'takhfif-yab/3.1 (amin.aghazadeh0098@gmail.com)' } },
       );
       if (!offRes.ok) return { found: false, barcode: code, query: code };
       const data = await offRes.json();
@@ -642,31 +653,53 @@ export async function nativeApi(path, options = {}) {
     }
   }
 
+  const isFlatSearch = mode === 'search' && url.searchParams.get('flat') === '1';
   const NATIONWIDE_SITES = new Set(['basalam', 'digikala']);
   const tasks = [];
   for (const key of siteKeys) {
     const targetLocs = NATIONWIDE_SITES.has(key) ? [locs[0]] : locs;
     for (const loc of targetLocs) tasks.push({ key, loc });
   }
-  const settled = await Promise.allSettled(
-    tasks.map(({ key, loc }) => {
-      const mod = adapters[key].mod;
-      const callOpts = {
-        page,
-        ...extra,
-        deviceId: s.deviceIds[key],
-        onSessionUpdate: (next) => {
-          if (next) {
-            s[key] = next;
-            saveLocalState(s);
-          }
-        },
-      };
-      if (adapterMode === 'deals') return mod.deals(loc, s[key] || undefined, callOpts);
-      if (adapterMode === 'amazing') return mod.amazing(loc, s[key] || undefined, callOpts);
-      return mod.search(query, loc, s[key] || undefined, callOpts);
-    }),
-  );
+  const amazingPromise = isFlatSearch
+    ? Promise.allSettled(
+        tasks.map(({ key, loc }) => {
+          const mod = adapters[key].mod;
+          const callOpts = {
+            page: 1,
+            deviceId: s.deviceIds[key],
+            onSessionUpdate: (next) => {
+              if (next) {
+                s[key] = next;
+                saveLocalState(s);
+              }
+            },
+          };
+          return mod.amazing(loc, s[key] || undefined, callOpts);
+        }),
+      )
+    : Promise.resolve([]);
+  const [settled, amazingSettled] = await Promise.all([
+    Promise.allSettled(
+      tasks.map(({ key, loc }) => {
+        const mod = adapters[key].mod;
+        const callOpts = {
+          page,
+          ...extra,
+          deviceId: s.deviceIds[key],
+          onSessionUpdate: (next) => {
+            if (next) {
+              s[key] = next;
+              saveLocalState(s);
+            }
+          },
+        };
+        if (adapterMode === 'deals') return mod.deals(loc, s[key] || undefined, callOpts);
+        if (adapterMode === 'amazing') return mod.amazing(loc, s[key] || undefined, callOpts);
+        return mod.search(query, loc, s[key] || undefined, callOpts);
+      }),
+    ),
+    amazingPromise,
+  ]);
 
   const offers = [];
   const errors = [];
@@ -742,17 +775,26 @@ export async function nativeApi(path, options = {}) {
     notes,
     updatedAt: new Date().toISOString(),
   };
-  if (mode === 'search' && url.searchParams.get('flat') === '1') {
-    const byProduct = new Map();
-    for (const o of agg.filterMatchingOffers(finalOffers, query)) {
-      const key = `${o.site}:${o.shop}:${o.id}`;
-      const prev = byProduct.get(key);
-      if (!prev || o.final < prev.final) byProduct.set(key, o);
-    }
-    payload.rawCount = finalOffers.length;
-    payload.offers = [...byProduct.values()]
-      .sort((a, b) => a.final - b.final || (b.discountPct || 0) - (a.discountPct || 0))
-      .slice(0, 80);
+  if (isFlatSearch) {
+    const amazingOffers = [];
+    amazingSettled.forEach((r, i) => {
+      if (r.status !== 'fulfilled') return;
+      const { key, loc } = tasks[i];
+      const value = r.value;
+      const list = Array.isArray(value) ? value : value.offers || [];
+      if (multi) {
+        const isNationwide = NATIONWIDE_SITES.has(key);
+        for (const o of list) {
+          o.addressLabel = isNationwide ? 'ارسال سراسری' : loc.label;
+          o.addressId = isNationwide ? 'nationwide' : loc.id;
+        }
+      }
+      amazingOffers.push(...list);
+    });
+    const merged = agg.mergeFlatProvinceOffers(finalOffers, agg.dedupeOffers(amazingOffers), query);
+    payload.rawCount = merged.rawCount;
+    payload.amazingCount = merged.amazingCount;
+    payload.offers = merged.offers;
   }
   localCache.set(cacheKey, { at: Date.now(), value: payload });
   return payload;

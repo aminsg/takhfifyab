@@ -15,7 +15,8 @@ const SITE_KEYS = ['jet', 'okala', 'snapp', 'snappfood', 'basalam', 'digikala'];
 
 const FALLBACK_CATEGORIES = [
   { id: 'dairy', title: 'لبنیات', icon: 'dairy', query: 'لبنیات' },
-  { id: 'protein', title: 'گوشت و پروتئین', icon: 'protein', query: 'گوشت', business: 'meat_shop' },
+  { id: 'protein', title: 'پروتئینی و گوشتی', icon: 'protein', query: 'گوشت پروتئین', business: 'meat_shop' },
+  { id: 'poultry_fish', title: 'مرغ و ماهی', icon: 'fish', query: 'مرغ ماهی' },
   { id: 'fruit', title: 'میوه و سبزیجات', icon: 'fruit', query: 'میوه', business: 'produce' },
   { id: 'drinks', title: 'نوشیدنی‌ها', icon: 'drinks', query: 'نوشیدنی' },
   { id: 'snacks', title: 'تنقلات', icon: 'snacks', query: 'تنقلات' },
@@ -29,6 +30,7 @@ const SORT_OPTIONS = [
   { value: 'discount', label: 'بیشترین تخفیف' },
   { value: 'saving', label: 'بیشترین صرفه‌جویی' },
   { value: 'price', label: 'ارزان‌ترین' },
+  { value: 'total_cost', label: 'کمترین هزینه کل (با ارسال)' },
   { value: 'unit_price', label: 'به‌صرفه‌ترین (هر کیلو/لیتر)' },
   { value: 'price_desc', label: 'گران‌ترین' },
 ];
@@ -107,22 +109,97 @@ const THEME_PALETTES = [
   { id: 'emerald', name: 'زمرد', color: '#0d9488' },
   { id: 'violet', name: 'بنفش', color: '#7c3aed' },
   { id: 'amber', name: 'کهربایی', color: '#d97706' },
+  { id: 'rose', name: 'رزگلد', color: '#e11d64' },
+  { id: 'teal', name: 'آبی‌نفتی', color: '#0e7490' },
+  { id: 'indigo', name: 'نیلی', color: '#4f46e5' },
+  { id: 'sage', name: 'زیتونی', color: '#4d7c0f' },
+];
+const ICON_STYLES = [
+  { id: 'outline', name: 'خطی', sampleStroke: 1.9 },
+  { id: 'bold', name: 'ضخیم', sampleStroke: 2.6 },
+  { id: 'soft', name: 'نرم', sampleStroke: 2 },
+  { id: 'minimal', name: 'مینیمال', sampleStroke: 1.3 },
+];
+const SURFACE_STYLES = [
+  { id: 'modern', name: 'مدرن' },
+  { id: 'glass', name: 'شیشه‌ای' },
+  { id: 'sharp', name: 'هندسی' },
+  { id: 'pillowy', name: 'حبابی' },
+];
+const THEME_PRESETS = [
+  {
+    id: 'classic',
+    name: 'استاندارد قرمز',
+    meta: 'روشن · خطی · مدرن',
+    dark: false,
+    palette: 'red',
+    iconStyle: 'outline',
+    surfaceStyle: 'modern',
+    viewMode: 'grid',
+    swatches: ['#e23744', '#ffffff', '#141a26'],
+  },
+  {
+    id: 'neon',
+    name: 'شب نئونی',
+    meta: 'تاریک · ضخیم · شیشه‌ای',
+    dark: true,
+    palette: 'indigo',
+    iconStyle: 'bold',
+    surfaceStyle: 'glass',
+    viewMode: 'grid',
+    swatches: ['#818cf8', '#0c0d1f', '#22d3ee'],
+  },
+  {
+    id: 'nordic',
+    name: 'نُردیک مینیمال',
+    meta: 'روشن · مینیمال · هندسی',
+    dark: false,
+    palette: 'teal',
+    iconStyle: 'minimal',
+    surfaceStyle: 'sharp',
+    viewMode: 'compact',
+    swatches: ['#0e7490', '#f0f6f8', '#155e75'],
+  },
+  {
+    id: 'sunset',
+    name: 'غروب گرم',
+    meta: 'روشن · نرم · حبابی',
+    dark: false,
+    palette: 'rose',
+    iconStyle: 'soft',
+    surfaceStyle: 'pillowy',
+    viewMode: 'showcase',
+    swatches: ['#e11d64', '#ffecf3', '#d97706'],
+  },
+  {
+    id: 'forest',
+    name: 'جنگل آرام',
+    meta: 'تاریک · خطی · شیشه‌ای',
+    dark: true,
+    palette: 'sage',
+    iconStyle: 'outline',
+    surfaceStyle: 'glass',
+    viewMode: 'list',
+    swatches: ['#a3e635', '#10150b', '#22300e'],
+  },
 ];
 
 const AUTO_REFRESH_MS = 180000;
 const THEME_KEY = 'takhfif:theme';
 const PALETTE_KEY = 'takhfif:palette';
+const ICON_STYLE_KEY = 'takhfif:iconStyle';
+const SURFACE_STYLE_KEY = 'takhfif:surfaceStyle';
 const SITES_KEY = 'takhfif:selectedSites';
 const FAV_KEY = 'takhfif:favorites';
 const CART_KEY = 'takhfif:cart';
 const HISTORY_KEY = 'takhfif:searchHistory';
 const PRICE_HISTORY_KEY = 'takhfif:priceHistory';
 const VIEW_KEY = 'takhfif:viewMode';
-const FEED_CACHE_KEY = 'takhfif:feedCache';
+const FEED_CACHE_KEY = 'takhfif:feedCache:v2';
 const FEED_CACHE_MAX = 6;
 const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
-const APP_VERSION_FALLBACK = '3.0.0';
+const APP_VERSION_FALLBACK = '3.1.0';
 
 const state = {
   app: null,
@@ -142,7 +219,7 @@ const state = {
   updatedAt: null,
   shownCount: 0,
   seenKeys: new Set(),
-  filters: { minDiscount: 0, minPrice: null, maxPrice: null, maxDistance: null, realOnly: false, freeDeliveryOnly: false },
+  filters: { minDiscount: 0, minPrice: null, maxPrice: null, maxDistance: null, realOnly: false, freeDeliveryOnly: false, amazingOnly: false },
   filtersActive: false,
   visibleCount: 0,
   prefetch: null,
@@ -150,6 +227,7 @@ const state = {
   cart: [],
   searchHistory: [],
   priceHistory: {},
+  lastGroups: [],
   multiAddress: false,
   storeFilter: 'all',
   storeFilterText: '',
@@ -273,13 +351,27 @@ function recordPriceSnapshots(groups) {
     }
     saveJson(PRICE_HISTORY_KEY, state.priceHistory);
   }
+  if (Array.isArray(groups) && groups.length) {
+    state.lastGroups = groups;
+  }
   checkPriceAlerts(groups);
 }
 
 const alertedTargetsSession = new Set();
 
+function favoriteDropInfo(fav) {
+  const saved = Number(fav?.savedPrice || 0);
+  const current = Number(fav?.price || 0);
+  if (saved > 0 && current > 0 && current < saved) {
+    const drop = saved - current;
+    const pct = Math.round((drop / saved) * 100);
+    return { saved, current, drop, pct };
+  }
+  return null;
+}
+
 function checkPriceAlerts(groups) {
-  if (!state.favorites.length || !Array.isArray(groups) || !groups.length) return;
+  if (!state.favorites.length || !Array.isArray(groups) || !groups.length) return 0;
   const byKey = new Map();
   for (const g of groups) {
     const k = g.canonicalKey || groupKey(g);
@@ -291,31 +383,58 @@ function checkPriceAlerts(groups) {
         discountPct: Number(g.best?.discountPct || 0),
         title: g.title,
         site: g.best?.site,
+        shop: g.best?.shop || '',
+        url: safeUrl(g.best?.url),
+        isAmazing: Boolean(g.best?.isAmazing),
+        deliveryFee: g.best?.deliveryFee ?? null,
+        deliveryTime: g.best?.deliveryTime ?? null,
+        deliveryTimeText: g.best?.deliveryTimeText || '',
       });
     }
   }
   let favChanged = false;
+  let newDrops = 0;
   for (const fav of state.favorites) {
+    if (!Number(fav.savedPrice || 0) && Number(fav.price || 0) > 0) {
+      fav.savedPrice = Number(fav.price);
+      favChanged = true;
+    }
     const hit = byKey.get(fav.id);
     if (!hit) continue;
+    const prevPrice = Number(fav.price || 0);
     if (
       hit.price !== fav.price ||
       hit.old !== (fav.old ?? null) ||
-      hit.discountPct !== Number(fav.discountPct || 0)
+      hit.discountPct !== Number(fav.discountPct || 0) ||
+      (hit.site && hit.site !== fav.site)
     ) {
       fav.price = hit.price;
       fav.old = hit.old;
       fav.discountPct = hit.discountPct;
       if (hit.site) fav.site = hit.site;
+      if (hit.shop) fav.shop = hit.shop;
+      if (hit.url) fav.url = hit.url;
+      fav.isAmazing = hit.isAmazing;
+      fav.deliveryFee = hit.deliveryFee;
+      fav.deliveryTime = hit.deliveryTime;
+      fav.deliveryTimeText = hit.deliveryTimeText;
+      fav.lastCheckedAt = Date.now();
       favChanged = true;
+      if (prevPrice > 0 && hit.price < prevPrice) newDrops++;
     }
     const target = Number(fav.targetPrice || 0);
     if (target > 0 && hit.price <= target && !alertedTargetsSession.has(fav.id)) {
       alertedTargetsSession.add(fav.id);
       showToast(`هشدار قیمت: «${fav.title.slice(0, 28)}» به ${fmt(hit.price)} تومان رسید!`);
+    } else if (newDrops > 0 && !alertedTargetsSession.has(`drop:${fav.id}`) && favoriteDropInfo(fav)) {
+      alertedTargetsSession.add(`drop:${fav.id}`);
     }
   }
-  if (favChanged) saveJson(FAV_KEY, state.favorites);
+  if (favChanged) {
+    saveJson(FAV_KEY, state.favorites);
+    updateCounts();
+  }
+  return newDrops;
 }
 
 function getPreviousDrop(canonicalKey, currentPrice) {
@@ -406,13 +525,23 @@ function itemFromGroup(group) {
     site: b.site,
     shop: b.shop || '',
     deliveryFee: b.deliveryFee ?? null,
+    deliveryTime: b.deliveryTime ?? null,
+    deliveryTimeText: b.deliveryTimeText || '',
+    isAmazing: Boolean(b.isAmazing),
+    orderLimit: b.orderLimit ?? null,
     url: safeUrl(b.url),
     address: state.multiAddress && b.addressLabel ? b.addressLabel : '',
     offers: (group.offers || [b]).slice(0, 8).map((o) => ({
       site: o.site,
       shop: o.shop || '',
       final: o.final,
+      old: o.old ?? null,
+      discountPct: o.discountPct || 0,
       deliveryFee: o.deliveryFee ?? null,
+      deliveryTime: o.deliveryTime ?? null,
+      deliveryTimeText: o.deliveryTimeText || '',
+      isAmazing: Boolean(o.isAmazing),
+      orderLimit: o.orderLimit ?? null,
       url: safeUrl(o.url),
     })),
   };
@@ -420,13 +549,20 @@ function itemFromGroup(group) {
 
 function updateCounts() {
   const favLen = state.favorites.length;
+  const favDropCount = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
   const pendingQty = state.cart.reduce((n, i) => n + (i.checked ? 0 : i.qty || 1), 0);
-  if ($('favCount')) $('favCount').textContent = faNum(favLen);
+  const favBadge = $('favCount');
+  if (favBadge) {
+    favBadge.textContent = faNum(favLen);
+    favBadge.classList.toggle('has-drop', favDropCount > 0);
+    favBadge.title = favDropCount > 0 ? `${faNum(favDropCount)} کالا ارزان‌تر شده است` : '';
+  }
   if ($('profileFavCount')) $('profileFavCount').textContent = faNum(favLen);
   if ($('cartCount')) $('cartCount').textContent = faNum(pendingQty);
   if ($('sidebarFavCount')) {
-    $('sidebarFavCount').textContent = faNum(favLen);
+    $('sidebarFavCount').textContent = favDropCount > 0 ? `${faNum(favLen)} ↓` : faNum(favLen);
     $('sidebarFavCount').classList.toggle('hidden', favLen <= 0);
+    $('sidebarFavCount').classList.toggle('has-drop', favDropCount > 0);
   }
   if ($('sidebarCartCount')) {
     $('sidebarCartCount').textContent = faNum(pendingQty);
@@ -448,7 +584,151 @@ function syncFavButtons() {
   });
 }
 
-function toggleFavorite(item) {
+function getVisibleElement(selectors) {
+  for (const sel of selectors) {
+    const el = document.querySelector(sel);
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) return el;
+  }
+  return null;
+}
+
+function replayAnimClass(el, className) {
+  if (!el) return;
+  el.classList.remove(className);
+  void el.offsetWidth;
+  el.classList.add(className);
+  const onEnd = () => {
+    el.classList.remove(className);
+    el.removeEventListener('animationend', onEnd);
+  };
+  el.addEventListener('animationend', onEnd);
+}
+
+function flyToHeaderIcon(sourceEl, kind, imageUrl = '') {
+  if (!sourceEl || typeof sourceEl.getBoundingClientRect !== 'function') return;
+  replayAnimClass(sourceEl, 'is-popping');
+
+  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const targetBtn =
+    kind === 'fav'
+      ? getVisibleElement(['#favBtn', '#sidebarBtn'])
+      : getVisibleElement(['#cartBtn', '.bottom-nav .nav-tab[data-nav="cart"]']);
+  if (!targetBtn) return;
+
+  const badgeEl =
+    kind === 'fav'
+      ? targetBtn.querySelector('#favCount')
+      : targetBtn.querySelector('#cartCount, #navCartBadge');
+
+  if (prefersReduced || typeof Element.prototype.animate !== 'function') {
+    replayAnimClass(targetBtn, 'target-bump');
+    if (badgeEl && !badgeEl.classList.contains('hidden')) replayAnimClass(badgeEl, 'badge-pop');
+    return;
+  }
+
+  // Prefer starting from the card/row thumbnail when visible inside viewport; fall back to button.
+  const container = sourceEl.closest('.card, .list-row');
+  const thumbImg = container?.querySelector('.thumb img, img');
+  let startRect = null;
+  if (thumbImg && thumbImg.naturalWidth > 0) {
+    const r = thumbImg.getBoundingClientRect();
+    const inView = r.width > 0 && r.height > 0 && r.bottom > 10 && r.top < window.innerHeight - 10;
+    if (inView) startRect = r;
+  }
+  if (!startRect) startRect = sourceEl.getBoundingClientRect();
+  if (!startRect.width && !startRect.height) return;
+
+  const targetRect = targetBtn.getBoundingClientRect();
+  const sx = startRect.left + startRect.width / 2;
+  const sy = startRect.top + startRect.height / 2;
+  const ex = targetRect.left + targetRect.width / 2;
+  const ey = targetRect.top + targetRect.height / 2;
+
+  // Quadratic curve control point lifted smoothly above the straight path.
+  const cx = (sx + ex) / 2;
+  const arcLift = Math.max(54, Math.min(130, Math.hypot(ex - sx, ey - sy) * 0.28));
+  const cy = Math.min(sy, ey) - arcLift;
+
+  const resolvedImg = (thumbImg && thumbImg.naturalWidth > 0 && thumbImg.currentSrc) || optimizeImageUrl(imageUrl);
+  const token = document.createElement('div');
+  token.className = `fly-token${kind === 'fav' ? ' is-fav' : ''}${resolvedImg ? '' : ' is-icon'}`;
+  token.setAttribute('aria-hidden', 'true');
+
+  if (resolvedImg) {
+    const img = document.createElement('img');
+    img.className = 'fly-token-img';
+    img.src = resolvedImg;
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => {
+      token.classList.add('is-icon');
+      token.innerHTML = icon(kind === 'fav' ? 'heartFilled' : 'cart', 20);
+    }, { once: true });
+    token.appendChild(img);
+
+    const badge = document.createElement('span');
+    badge.className = 'fly-token-badge';
+    badge.innerHTML = icon(kind === 'fav' ? 'heartFilled' : 'cart', 11);
+    token.appendChild(badge);
+  } else {
+    token.innerHTML = icon(kind === 'fav' ? 'heartFilled' : 'cart', 20);
+  }
+
+  document.body.appendChild(token);
+
+  const steps = 12;
+  const keyframes = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const inv = 1 - t;
+    const x = inv * inv * sx + 2 * inv * t * cx + t * t * ex;
+    const y = inv * inv * sy + 2 * inv * t * cy + t * t * ey;
+    const scale = t < 0.25 ? 0.92 + (t / 0.25) * 0.16 : 1.08 - ((t - 0.25) / 0.75) * 0.84;
+    const rotate = (ex >= sx ? 1 : -1) * Math.sin(t * Math.PI) * 14;
+    const opacity = t < 0.78 ? 1 : 1 - ((t - 0.78) / 0.22) * 0.75;
+    keyframes.push({
+      transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotate.toFixed(1)}deg)`,
+      opacity: Number(opacity.toFixed(3)),
+    });
+  }
+
+  let cleaned = false;
+  let bumped = false;
+  const triggerBump = () => {
+    if (bumped) return;
+    bumped = true;
+    replayAnimClass(targetBtn, 'target-bump');
+    if (badgeEl && !badgeEl.classList.contains('hidden')) replayAnimClass(badgeEl, 'badge-pop');
+  };
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    token.remove();
+  };
+
+  const anim = token.animate(keyframes, {
+    duration: 620,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    fill: 'forwards',
+  });
+
+  const impactTimer = setTimeout(triggerBump, 540);
+
+  anim.onfinish = () => {
+    clearTimeout(impactTimer);
+    cleanup();
+    triggerBump();
+  };
+  anim.oncancel = () => {
+    clearTimeout(impactTimer);
+    cleanup();
+  };
+  setTimeout(cleanup, 900);
+}
+
+function toggleFavorite(item, sourceEl = null) {
   const idx = state.favorites.findIndex((f) => f.id === item.id);
   if (idx >= 0) {
     const removed = state.favorites.splice(idx, 1)[0];
@@ -462,20 +742,26 @@ function toggleFavorite(item) {
       syncFavButtons();
     });
   } else {
-    state.favorites.unshift({ ...item, savedAt: Date.now() });
+    state.favorites.unshift({
+      ...item,
+      savedPrice: Number(item.price || 0),
+      savedAt: Date.now(),
+    });
     saveJson(FAV_KEY, state.favorites);
     updateCounts();
     syncFavButtons();
+    flyToHeaderIcon(sourceEl, 'fav', item.image);
     showToast('به علاقه‌مندی‌ها اضافه شد');
   }
 }
 
-function addToCart(item) {
+function addToCart(item, sourceEl = null) {
   const found = state.cart.find((c) => c.id === item.id);
   if (found) found.qty = (found.qty || 1) + 1;
   else state.cart.unshift({ ...item, qty: 1, checked: false });
   saveJson(CART_KEY, state.cart);
   updateCounts();
+  flyToHeaderIcon(sourceEl, 'cart', item.image);
   showToast(`«${item.title.slice(0, 28)}» به سبد اضافه شد`);
 }
 
@@ -528,6 +814,374 @@ async function shareLink(url, title) {
   showToast(ok ? 'لینک کپی شد' : 'کپی لینک ممکن نشد');
 }
 
+/* ---------- Visual Discount Share Card Generator ---------- */
+
+let activeShareCard = { item: null, blob: null, url: '' };
+let shareCardSeq = 0;
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function wrapCanvasText(ctx, text, maxWidth, maxLines = 3) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const candidate = line ? `${line} ${w}` : w;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      line = candidate;
+    } else {
+      if (line) lines.push(line);
+      line = w;
+      if (lines.length === maxLines - 1) break;
+    }
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  const usedWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
+  if (usedWords < words.length && lines.length) {
+    lines[lines.length - 1] = `${lines[lines.length - 1].replace(/[،,.\s]+$/, '')}…`;
+  }
+  return lines;
+}
+
+function loadShareCardImage(imageUrl) {
+  const safe = safeUrl(imageUrl);
+  if (!safe) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 5500);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img.naturalWidth > 0 ? img : null);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = `/api/image-proxy?url=${encodeURIComponent(safe)}`;
+  });
+}
+
+async function renderDiscountShareCanvas(item) {
+  const canvas = $('shareCardCanvas');
+  if (!canvas || !item) return null;
+  if (document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const ctx = canvas.getContext('2d');
+  const W = 900;
+  const H = 1080;
+  canvas.width = W;
+  canvas.height = H;
+
+  const palette = THEME_PALETTES.find((p) => p.id === currentPalette()) || THEME_PALETTES[0];
+  const accent = palette.color || '#e23744';
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const bgPage = dark ? '#0c111b' : '#f3f5f8';
+  const cardBg = dark ? '#141b29' : '#ffffff';
+  const subtleBg = dark ? '#1a2335' : '#f7f8fb';
+  const ink = dark ? '#ecf1f9' : '#141a26';
+  const muted = dark ? '#98a4bc' : '#5a6478';
+  const lineColor = dark ? '#273247' : '#e2e6ef';
+  const green = dark ? '#34d399' : '#0d8a5b';
+  const greenSoft = dark ? '#103226' : '#e6f7f0';
+
+  // Background
+  ctx.fillStyle = bgPage;
+  ctx.fillRect(0, 0, W, H);
+  const bgGrad = ctx.createRadialGradient(W * 0.85, H * 0.12, 40, W * 0.85, H * 0.12, 520);
+  bgGrad.addColorStop(0, `${accent}24`);
+  bgGrad.addColorStop(1, 'transparent');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Main Card Container
+  ctx.save();
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.48)' : 'rgba(15,23,42,0.12)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 18;
+  drawRoundedRect(ctx, 44, 44, W - 88, H - 88, 42);
+  ctx.fillStyle = cardBg;
+  ctx.fill();
+  ctx.restore();
+  drawRoundedRect(ctx, 44, 44, W - 88, H - 88, 42);
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Top Header Strip
+  ctx.save();
+  drawRoundedRect(ctx, 44, 44, W - 88, 138, 42);
+  ctx.clip();
+  const hdrGrad = ctx.createLinearGradient(44, 44, W - 44, 182);
+  hdrGrad.addColorStop(0, accent);
+  hdrGrad.addColorStop(1, dark ? '#1e293b' : '#1f2937');
+  ctx.fillStyle = hdrGrad;
+  ctx.fillRect(44, 44, W - 88, 138);
+  ctx.restore();
+
+  ctx.direction = 'rtl';
+  ctx.textBaseline = 'middle';
+
+  // Brand name on right
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 40px Vazirmatn, sans-serif';
+  ctx.fillText('تخفیف‌یاب', W - 88, 98);
+  ctx.font = '500 22px Vazirmatn, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.86)';
+  ctx.fillText('مقایسه هوشمند قیمت سوپرمارکت‌ها', W - 88, 140);
+
+  // Discount badge on left
+  const pct = Number(item.discountPct || 0);
+  if (pct > 0) {
+    drawRoundedRect(ctx, 84, 78, 182, 68, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.96)';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = accent;
+    ctx.font = '800 30px Vazirmatn, sans-serif';
+    ctx.fillText(`${faNum(pct)}٪ تخفیف`, 175, 113);
+  } else if (item.isAmazing) {
+    drawRoundedRect(ctx, 84, 78, 182, 68, 34);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 28px Vazirmatn, sans-serif';
+    ctx.fillText('⚡ شگفت‌انگیز', 175, 113);
+  }
+
+  // Product Image Frame
+  const imgX = 96;
+  const imgY = 216;
+  const imgW = W - 192;
+  const imgH = 380;
+  drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 30);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const img = await loadShareCardImage(item.image);
+  if (img) {
+    ctx.save();
+    drawRoundedRect(ctx, imgX + 12, imgY + 12, imgW - 24, imgH - 24, 22);
+    ctx.clip();
+    const scale = Math.min((imgW - 44) / img.naturalWidth, (imgH - 44) / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    ctx.drawImage(img, imgX + (imgW - dw) / 2, imgY + (imgH - dh) / 2, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = accent;
+    ctx.font = '800 54px Vazirmatn, sans-serif';
+    ctx.fillText('تخفیف‌یاب', W / 2, imgY + imgH / 2 - 14);
+    ctx.fillStyle = muted;
+    ctx.font = '500 24px Vazirmatn, sans-serif';
+    ctx.fillText('پیشنهاد ویژه خرید', W / 2, imgY + imgH / 2 + 34);
+  }
+
+  // Amazing tag floating inside image corner when discount badge already used
+  if (item.isAmazing && pct > 0) {
+    drawRoundedRect(ctx, imgX + imgW - 186, imgY + 20, 166, 48, 24);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 22px Vazirmatn, sans-serif';
+    ctx.fillText('⚡ شگفت‌انگیز', imgX + imgW - 103, imgY + 45);
+  }
+
+  // Store & Delivery line
+  const storeName = SITE_NAMES[item.site] || item.site || '';
+  const shopText = item.shop ? ` · ${item.shop}` : '';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = accent;
+  ctx.font = '700 25px Vazirmatn, sans-serif';
+  ctx.fillText(`${storeName}${shopText}`, W - 96, 636);
+
+  // Title wrapped RTL
+  ctx.fillStyle = ink;
+  ctx.font = '800 34px Vazirmatn, sans-serif';
+  const titleLines = wrapCanvasText(ctx, item.title || '', W - 192, 2);
+  let y = 690;
+  for (const ln of titleLines) {
+    ctx.fillText(ln, W - 96, y);
+    y += 50;
+  }
+
+  // Price Box
+  const pBoxY = 786;
+  const pBoxH = 160;
+  drawRoundedRect(ctx, 96, pBoxY, W - 192, pBoxH, 28);
+  ctx.fillStyle = subtleBg;
+  ctx.fill();
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const finalPrice = Number(item.price || 0);
+  const oldPrice = Number(item.old || 0);
+  const saving = oldPrice > finalPrice ? oldPrice - finalPrice : 0;
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = accent;
+  ctx.font = '800 54px Vazirmatn, sans-serif';
+  ctx.fillText(`${fmt(finalPrice)} تومان`, W - 130, pBoxY + 66);
+
+  if (oldPrice > finalPrice) {
+    ctx.fillStyle = muted;
+    ctx.font = '600 28px Vazirmatn, sans-serif';
+    const oldStr = `${fmt(oldPrice)} تومان`;
+    ctx.fillText(oldStr, W - 130, pBoxY + 120);
+    const oldW = ctx.measureText(oldStr).width;
+    ctx.strokeStyle = muted;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(W - 130, pBoxY + 121);
+    ctx.lineTo(W - 130 - oldW, pBoxY + 121);
+    ctx.stroke();
+  }
+
+  if (saving > 0) {
+    const saveText = `${fmt(saving)} تومان سود`;
+    ctx.font = '800 24px Vazirmatn, sans-serif';
+    const sw = ctx.measureText(saveText).width + 44;
+    drawRoundedRect(ctx, 128, pBoxY + 52, sw, 56, 28);
+    ctx.fillStyle = greenSoft;
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = green;
+    ctx.fillText(saveText, 128 + sw / 2, pBoxY + 81);
+  }
+
+  // Footer meta: delivery + date
+  const storeFallback = lookupKnownStoreDelivery(item.site, item.shop);
+  const fee = item.deliveryFee !== null && item.deliveryFee !== undefined ? Number(item.deliveryFee) : storeFallback?.deliveryFee ?? null;
+  const timeText = item.deliveryTimeText || storeFallback?.deliveryTimeText || (item.deliveryTime || storeFallback?.deliveryTime ? `حدود ${faNum(item.deliveryTime || storeFallback?.deliveryTime)} دقیقه` : '');
+  const delLabel = fee === 0 ? 'ارسال رایگان' : fee > 0 ? `ارسال ${fmt(fee)} تومان` : '';
+  const footRight = [delLabel, timeText].filter(Boolean).join(' · ') || 'پیشنهاد پیداشده با تخفیف‌یاب';
+  const dateLabel = new Date().toLocaleDateString('fa-IR');
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = muted;
+  ctx.font = '600 22px Vazirmatn, sans-serif';
+  ctx.fillText(footRight, W - 96, 986);
+
+  ctx.textAlign = 'left';
+  ctx.fillText(dateLabel, 96, 986);
+
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/png', 0.95);
+  });
+}
+
+async function openShareCardModal(item) {
+  if (!item) return;
+  const seq = ++shareCardSeq;
+  if (activeShareCard.url) {
+    URL.revokeObjectURL(activeShareCard.url);
+    activeShareCard.url = '';
+  }
+  activeShareCard = { item, blob: null, url: '' };
+
+  const preview = $('shareCardPreview');
+  const loading = $('shareCardLoading');
+  const status = $('shareCardStatus');
+  if (preview) {
+    preview.hidden = true;
+    preview.removeAttribute('src');
+  }
+  if (loading) {
+    loading.hidden = false;
+    loading.textContent = 'در حال ساخت کارت تصویری…';
+  }
+  if (status) status.textContent = '';
+
+  openModal('shareCardModal');
+
+  const blob = await renderDiscountShareCanvas(item);
+  if (seq !== shareCardSeq) return;
+  if (!blob) {
+    if (loading) loading.textContent = 'ساخت تصویر ممکن نشد. می‌توانید لینک متنی را ارسال کنید.';
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  activeShareCard.blob = blob;
+  activeShareCard.url = url;
+  if (preview) {
+    preview.src = url;
+    preview.hidden = false;
+  }
+  if (loading) loading.hidden = true;
+  if (status) status.textContent = 'تصویر آماده اشتراک‌گذاری یا ذخیره است.';
+}
+
+function downloadShareCardBlob() {
+  if (!activeShareCard.url) {
+    showToast('تصویر هنوز آماده نیست');
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = activeShareCard.url;
+  a.download = `takhfifyab-${Date.now()}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast('کارت تصویری ذخیره شد');
+}
+
+async function shareCardImage() {
+  const { blob, item } = activeShareCard;
+  if (!blob || !item) {
+    showToast('تصویر هنوز آماده نیست');
+    return;
+  }
+  const fileName = `takhfifyab-${Date.now()}.png`;
+  const caption = `${item.title}\nقیمت: ${fmt(item.price)} تومان${item.discountPct ? ` (${faNum(item.discountPct)}٪ تخفیف)` : ''}\n${SITE_NAMES[item.site] || item.site}${item.url ? `\n${item.url}` : ''}`;
+  try {
+    const file = new File([blob], fileName, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+      await navigator.share({ title: item.title || 'تخفیف‌یاب', text: caption, files: [file] });
+      return;
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+  }
+  downloadShareCardBlob();
+}
+
+function setupShareCardModal() {
+  $('shareCardImageBtn')?.addEventListener('click', shareCardImage);
+  $('shareCardDownloadBtn')?.addEventListener('click', downloadShareCardBlob);
+  $('shareCardLinkBtn')?.addEventListener('click', () => {
+    const item = activeShareCard.item;
+    if (!item) return;
+    shareLink(safeUrl(item.url) || `${location.origin}${location.pathname}`, item.title || 'تخفیف‌یاب');
+  });
+}
+
 function shareCurrent() {
   const params = new URLSearchParams();
   params.set('mode', state.mode);
@@ -550,9 +1204,84 @@ function shareCurrent() {
 
 /* ---------- Favorites & Smart Basket Comparison ---------- */
 
+let favCheckBusy = false;
+
+async function checkAllFavoritesPrices() {
+  if (favCheckBusy || !state.favorites.length) return;
+  favCheckBusy = true;
+  const btn = $('checkFavPricesBtn');
+  const statusEl = $('favCheckStatus');
+  if (btn) btn.disabled = true;
+  const targets = state.favorites.slice(0, 6);
+  let checked = 0;
+  let drops = 0;
+  try {
+    for (const fav of targets) {
+      checked++;
+      if (statusEl) statusEl.textContent = `در حال بررسی ${faNum(checked)} از ${faNum(targets.length)}…`;
+      const q = String(fav.title || '').trim();
+      if (!q) continue;
+      try {
+        const res = await api(`/api/search?q=${encodeURIComponent(q)}&sites=${encodeURIComponent(sitesParam())}`);
+        const groups = Array.isArray(res?.groups) ? res.groups : [];
+        if (groups.length) {
+          const prevPriceBefore = Number(fav.price || 0);
+          drops += checkPriceAlerts(groups);
+          // Fallback match by exact normalized title if canonical key shifted
+          if (Number(fav.price || 0) === prevPriceBefore) {
+            const favNorm = groupKey({ title: fav.title });
+            const exact = groups.find((g) => groupKey({ title: g.title }) === favNorm);
+            if (exact?.best?.final > 0) {
+              if (!Number(fav.savedPrice || 0)) fav.savedPrice = Number(fav.price || exact.best.final);
+              const prev = Number(fav.price || 0);
+              if (exact.best.final !== prev) {
+                fav.price = exact.best.final;
+                fav.old = exact.best.old ?? null;
+                fav.discountPct = Number(exact.best.discountPct || 0);
+                fav.site = exact.best.site || fav.site;
+                fav.shop = exact.best.shop || fav.shop;
+                fav.url = safeUrl(exact.best.url) || fav.url;
+                fav.isAmazing = Boolean(exact.best.isAmazing);
+                fav.lastCheckedAt = Date.now();
+                if (prev > 0 && exact.best.final < prev) drops++;
+              }
+            }
+          }
+        }
+      } catch {
+        /* continue checking other favorites */
+      }
+    }
+    saveJson(FAV_KEY, state.favorites);
+    updateCounts();
+    renderFavorites();
+    const totalDropped = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
+    if (statusEl) {
+      statusEl.textContent = totalDropped > 0
+        ? `${faNum(totalDropped)} کالا ارزان‌تر شده است!`
+        : 'قیمت‌ها به‌روز هستند.';
+    }
+    showToast(
+      drops > 0
+        ? `مژده! قیمت ${faNum(drops)} کالا کاهش یافته است.`
+        : totalDropped > 0
+          ? `${faNum(totalDropped)} کالا پایین‌تر از قیمت زمان ذخیره است.`
+          : 'افت قیمت جدیدی پیدا نشد.',
+    );
+  } finally {
+    favCheckBusy = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 function renderFavorites() {
   const box = $('favList');
   box.innerHTML = '';
+  const statusEl = $('favCheckStatus');
+  if (statusEl && !favCheckBusy) {
+    const dropCount = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
+    statusEl.textContent = dropCount > 0 ? `${faNum(dropCount)} کالا ارزان‌تر شده است` : '';
+  }
   if (!state.favorites.length) {
     box.innerHTML = `<div class="list-empty">هنوز کالایی ذخیره نکرده‌اید. روی آیکون قلب کارت‌ها بزنید.</div>`;
     return;
@@ -564,6 +1293,7 @@ function renderFavorites() {
     const spark = sparklineSvg(state.priceHistory[item.id] || []);
     const siteName = SITE_NAMES[item.site] || item.site;
     const linkHref = safeUrl(item.url);
+    const dropInfo = favoriteDropInfo(item);
 
     const target = Number(item.targetPrice || 0);
     const hitTarget = target > 0 && Number(item.price || 0) <= target;
@@ -573,10 +1303,12 @@ function renderFavorites() {
         ${linkHref ? `<a class="list-title" href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>` : `<span class="list-title">${escapeHtml(item.title)}</span>`}
         <span class="list-meta">
           <span>${fmt(item.price)} تومان</span>
+          ${dropInfo ? `<span class="fav-old-saved">${fmt(dropInfo.saved)}</span>` : ''}
           ${item.discountPct ? `<span>· ${faNum(item.discountPct)}٪</span>` : ''}
           <span>· ${escapeHtml(siteName)}</span>
           ${spark}
         </span>
+        ${dropInfo ? `<div class="fav-drop-badge">${icon('trendDown', 12)}<span>ارزان‌تر شده! −${fmt(dropInfo.drop)} تومان (${faNum(dropInfo.pct)}٪)</span></div>` : ''}
         <div class="fav-alert-row">
           <span class="icon-slot">${icon('bell', 13)}</span>
           <input type="text" inputmode="numeric" class="fav-alert-input" placeholder="قیمت هدف (تومان)" value="${target > 0 ? target.toLocaleString('en-US') : ''}" />
@@ -608,7 +1340,7 @@ function renderFavorites() {
     addBtn.className = 'icon-btn';
     addBtn.title = 'افزودن به سبد خرید';
     addBtn.innerHTML = icon('cart', 16);
-    addBtn.addEventListener('click', () => addToCart(item));
+    addBtn.addEventListener('click', () => addToCart(item, addBtn));
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
@@ -636,6 +1368,111 @@ function renderFavorites() {
   }
 }
 
+let cartStoreHydratePromise = null;
+let cartStoreHydrateAt = 0;
+
+function lookupKnownStoreDelivery(site, shopName) {
+  const name = String(shopName || '').trim();
+  const stores = state.storeData?.stores;
+  if (!site || !name || !Array.isArray(stores) || !stores.length) return null;
+  const activeAddrId = state.app?.address?.id || '';
+  for (const s of stores) {
+    if (s?.site !== site || String(s?.title || '').trim() !== name) continue;
+    const locs = (s.locations || []).filter(Boolean);
+    const preferred =
+      (activeAddrId && locs.find((l) => l.addressId === activeAddrId && l.deliveryFee !== null && l.deliveryFee !== undefined)) ||
+      locs.find((l) => l.deliveryFee !== null && l.deliveryFee !== undefined) ||
+      (activeAddrId && locs.find((l) => l.addressId === activeAddrId)) ||
+      locs[0];
+    if (preferred) {
+      return {
+        deliveryFee: preferred.deliveryFee !== null && preferred.deliveryFee !== undefined ? Number(preferred.deliveryFee) : null,
+        deliveryTime: preferred.deliveryTime ?? null,
+        deliveryTimeText: preferred.deliveryTimeText || '',
+      };
+    }
+  }
+  return null;
+}
+
+function lookupKnownStoreDeliveryFee(site, shopName) {
+  const info = lookupKnownStoreDelivery(site, shopName);
+  return info && info.deliveryFee !== null && Number.isFinite(info.deliveryFee) ? info.deliveryFee : null;
+}
+
+function hydrateCartStoreDeliveryFees() {
+  if (cartStoreHydratePromise || Date.now() - cartStoreHydrateAt < 120_000) return;
+  const localSites = new Set(['okala', 'jet', 'snapp']);
+  const missingSites = new Set();
+  for (const item of state.cart) {
+    const candidates = Array.isArray(item.offers) && item.offers.length ? item.offers : [item];
+    for (const c of candidates) {
+      if (!localSites.has(c?.site) || !c?.shop) continue;
+      const feeMissing = c.deliveryFee === null || c.deliveryFee === undefined;
+      if (feeMissing && lookupKnownStoreDeliveryFee(c.site, c.shop) === null) {
+        missingSites.add(c.site);
+      }
+    }
+  }
+  if (!missingSites.size) return;
+  cartStoreHydrateAt = Date.now();
+  const sites = [...missingSites].join(',');
+  cartStoreHydratePromise = api(`/api/stores?sites=${encodeURIComponent(sites)}`)
+    .then((data) => {
+      if (!data?.stores?.length) return;
+      if (!state.storeData?.stores?.length) {
+        state.storeData = data;
+      } else {
+        const byKey = new Map(state.storeData.stores.map((s) => [`${s.site}:${s.id}`, s]));
+        for (const s of data.stores) byKey.set(`${s.site}:${s.id}`, s);
+        state.storeData = { ...state.storeData, stores: [...byKey.values()] };
+      }
+      if (!$('cartModal')?.classList.contains('hidden')) {
+        renderCart();
+      }
+    })
+    .catch(() => {
+      /* ignore optional hydration error */
+    })
+    .finally(() => {
+      cartStoreHydratePromise = null;
+    });
+}
+
+function gatherCartItemCandidates(item) {
+  const raw = [];
+  if (Array.isArray(item.offers)) raw.push(...item.offers);
+  const liveGroup = (state.lastGroups || []).find((g) => (g.canonicalKey || groupKey(g)) === item.id);
+  if (liveGroup?.offers?.length) raw.push(...liveGroup.offers);
+  raw.push({
+    site: item.site,
+    shop: item.shop || '',
+    final: item.price,
+    old: item.old ?? null,
+    discountPct: item.discountPct || 0,
+    deliveryFee: item.deliveryFee ?? null,
+    deliveryTime: item.deliveryTime ?? null,
+    deliveryTimeText: item.deliveryTimeText || '',
+    isAmazing: Boolean(item.isAmazing),
+    orderLimit: item.orderLimit ?? null,
+    url: item.url || '',
+  });
+  const bestByShop = new Map();
+  for (const o of raw) {
+    if (!o || !o.site || !(Number(o.final) > 0)) continue;
+    const shopName = String(o.shop || '').trim();
+    const shopKey = `${o.site}||${shopName}`;
+    const prev = bestByShop.get(shopKey);
+    const fee = o.deliveryFee !== null && o.deliveryFee !== undefined && Number.isFinite(Number(o.deliveryFee))
+      ? Number(o.deliveryFee)
+      : lookupKnownStoreDeliveryFee(o.site, shopName);
+    if (!prev || Number(o.final) < Number(prev.final)) {
+      bestByShop.set(shopKey, { ...o, shop: shopName, final: Number(o.final), deliveryFee: fee ?? null });
+    }
+  }
+  return bestByShop;
+}
+
 function renderBasketComparison() {
   const box = $('basketCompareBox');
   const pending = state.cart.filter((c) => !c.checked);
@@ -644,39 +1481,66 @@ function renderBasketComparison() {
     return;
   }
 
-  // Group offers by (site, shop) so delivery fees from unrelated shops are never mixed.
-  const perShop = new Map();
+  // Compute current cart cost (subtotal + unique shop delivery fees) and check amazing-deal cap per shop.
+  const currentShops = new Map();
+  const amazingPerShop = new Map();
+  let currentSubtotal = 0;
+  let currentFeeKnown = true;
   for (const item of pending) {
     const qty = item.qty || 1;
-    const candidates = Array.isArray(item.offers) && item.offers.length
-      ? item.offers
-      : [{ site: item.site, shop: item.shop || '', final: item.price, deliveryFee: item.deliveryFee ?? null }];
-
-    const bestByShop = new Map();
-    for (const o of candidates) {
-      const shopKey = `${o.site}||${String(o.shop || '').trim()}`;
-      const prev = bestByShop.get(shopKey);
-      if (!prev || o.final < prev.final) bestByShop.set(shopKey, o);
+    const shopName = String(item.shop || '').trim();
+    const shopKey = `${item.site}||${shopName}`;
+    currentSubtotal += item.price * qty;
+    const resolvedFee =
+      item.deliveryFee !== null && item.deliveryFee !== undefined && Number.isFinite(Number(item.deliveryFee))
+        ? Number(item.deliveryFee)
+        : lookupKnownStoreDeliveryFee(item.site, shopName);
+    if (resolvedFee === null) currentFeeKnown = false;
+    else {
+      const prev = currentShops.get(shopKey);
+      currentShops.set(shopKey, prev === undefined ? resolvedFee : Math.max(prev, resolvedFee));
     }
-    for (const [shopKey, offer] of bestByShop.entries()) {
+    if (item.isAmazing) {
+      amazingPerShop.set(shopKey, (amazingPerShop.get(shopKey) || 0) + qty);
+    }
+  }
+  const currentDeliverySum = [...currentShops.values()].reduce((s, f) => s + f, 0);
+  const currentGrand = currentSubtotal + currentDeliverySum;
+
+  const amazingWarnings = [];
+  for (const [sk, count] of amazingPerShop.entries()) {
+    if (count > 2) {
+      const [sSite, sShop] = sk.split('||');
+      const sLabel = `${SITE_NAMES[sSite] || sSite}${sShop ? ` (${sShop})` : ''}`;
+      amazingWarnings.push(`${sLabel}: ${faNum(count)} عدد شگفت‌انگیز (معمولاً سقف هر سفارش ۲ عدد است)`);
+    }
+  }
+
+  // Group candidate offers by (site, shop)
+  const perShop = new Map();
+  const itemMaps = pending.map((item) => {
+    const qty = item.qty || 1;
+    const map = gatherCartItemCandidates(item);
+    for (const [shopKey, offer] of map.entries()) {
       const entry = perShop.get(shopKey) || {
         key: shopKey,
         site: offer.site,
-        shop: String(offer.shop || '').trim(),
+        shop: offer.shop,
         total: 0,
         items: 0,
         deliveryFee: null,
       };
       entry.total += offer.final * qty;
       entry.items += 1;
-      if (offer.deliveryFee !== null && offer.deliveryFee !== undefined) {
+      if (offer.deliveryFee !== null && Number.isFinite(Number(offer.deliveryFee))) {
         entry.deliveryFee = entry.deliveryFee === null ? Number(offer.deliveryFee) : Math.max(entry.deliveryFee, Number(offer.deliveryFee));
       }
       perShop.set(shopKey, entry);
     }
-  }
+    return { item, qty, map };
+  });
 
-  // Keep the best (highest coverage, then lowest grand total) shop per site for display.
+  // Keep best (coverage then grand total) shop per site for summary rows
   const perSite = new Map();
   for (const entry of perShop.values()) {
     const prev = perSite.get(entry.site);
@@ -692,33 +1556,28 @@ function renderBasketComparison() {
     box.classList.add('hidden');
     return;
   }
+
+  // Evaluate optimal full-coverage plan: best single shop vs best 2-shop split
   const shopList = [...perShop.keys()];
-  let splitHtml = '';
+  const fullSingle = [...perShop.values()].filter((r) => r.items === pending.length);
+  let bestPlan = null;
+  for (const shop of fullSingle) {
+    const feeUnknown = shop.deliveryFee === null;
+    const grand = shop.total + (shop.deliveryFee ?? 0);
+    const plan = {
+      type: 'single',
+      shops: [shop],
+      counts: [pending.length],
+      grand,
+      feeUnknown,
+      assignments: itemMaps.map(({ item, map }) => ({ id: item.id, offer: map.get(shop.key) })),
+    };
+    if (!bestPlan || (!plan.feeUnknown && bestPlan.feeUnknown) || (plan.feeUnknown === bestPlan.feeUnknown && plan.grand < bestPlan.grand)) {
+      bestPlan = plan;
+    }
+  }
+
   if (pending.length >= 2 && shopList.length >= 2) {
-    const fullSingle = [...perShop.values()].filter((r) => r.items === pending.length);
-    const knownFullSingle = fullSingle.filter((r) => r.deliveryFee !== null);
-    const bestSingleGrand = knownFullSingle.length
-      ? Math.min(...knownFullSingle.map((r) => r.total + r.deliveryFee))
-      : fullSingle.length
-        ? Math.min(...fullSingle.map((r) => r.total))
-        : Infinity;
-    const singleFeeUnknown = fullSingle.length > 0 && knownFullSingle.length === 0;
-
-    const itemOffers = pending.map((item) => {
-      const qty = item.qty || 1;
-      const candidates = Array.isArray(item.offers) && item.offers.length
-        ? item.offers
-        : [{ site: item.site, shop: item.shop || '', final: item.price, deliveryFee: item.deliveryFee ?? null }];
-      const map = new Map();
-      for (const o of candidates) {
-        const shopKey = `${o.site}||${String(o.shop || '').trim()}`;
-        const prev = map.get(shopKey);
-        if (!prev || o.final < prev.final) map.set(shopKey, { final: o.final * qty, deliveryFee: o.deliveryFee ?? null });
-      }
-      return map;
-    });
-
-    let bestSplit = null;
     for (let i = 0; i < shopList.length; i++) {
       for (let j = i + 1; j < shopList.length; j++) {
         const kA = shopList[i];
@@ -729,48 +1588,75 @@ function renderBasketComparison() {
         let countA = 0;
         let countB = 0;
         let covered = 0;
-        for (const m of itemOffers) {
-          const oA = m.get(kA);
-          const oB = m.get(kB);
+        const assignments = [];
+        for (const { item, qty, map } of itemMaps) {
+          const oA = map.get(kA);
+          const oB = map.get(kB);
           if (!oA && !oB) continue;
           covered++;
           if (oA && (!oB || oA.final <= oB.final)) {
-            total += oA.final;
+            total += oA.final * qty;
             countA++;
+            assignments.push({ id: item.id, offer: oA });
           } else {
-            total += oB.final;
+            total += oB.final * qty;
             countB++;
+            assignments.push({ id: item.id, offer: oB });
           }
         }
         if (covered !== pending.length || !countA || !countB) continue;
         const feeUnknown = shopA.deliveryFee === null || shopB.deliveryFee === null;
-        const feeA = shopA.deliveryFee ?? 0;
-        const feeB = shopB.deliveryFee ?? 0;
-        const grand = total + feeA + feeB;
-        if (!bestSplit || grand < bestSplit.grand) {
-          bestSplit = { shopA, shopB, countA, countB, feeA, feeB, feeUnknown, grand };
+        const grand = total + (shopA.deliveryFee ?? 0) + (shopB.deliveryFee ?? 0);
+        const plan = {
+          type: 'split',
+          shops: [shopA, shopB],
+          counts: [countA, countB],
+          grand,
+          feeUnknown,
+          assignments,
+        };
+        if (!bestPlan || plan.grand < bestPlan.grand) {
+          bestPlan = plan;
         }
       }
     }
-
-    if (bestSplit && (bestSingleGrand === Infinity || bestSplit.grand < bestSingleGrand)) {
-      const canCompareExact = bestSingleGrand !== Infinity && !bestSplit.feeUnknown && !singleFeeUnknown;
-      const diff = canCompareExact ? bestSingleGrand - bestSplit.grand : 0;
-      const labelFor = (sh) => `${SITE_NAMES[sh.site] || sh.site}${sh.shop ? ` (${sh.shop})` : ''}`;
-      splitHtml = `
-        <div class="split-basket-box">
-          <div class="split-basket-title">${icon('split', 15)}<span>پیشنهاد خرید ترکیبی (۲ فروشگاه)</span></div>
-          <div class="split-basket-detail">
-            <b>${escapeHtml(labelFor(bestSplit.shopA))}</b> (${faNum(bestSplit.countA)} کالا)
-            + <b>${escapeHtml(labelFor(bestSplit.shopB))}</b> (${faNum(bestSplit.countB)} کالا)
-            = <strong>${fmt(bestSplit.grand)} تومان</strong>
-            ${bestSplit.feeUnknown ? '<br><small class="hint">هزینه ارسال یکی از فروشگاه‌ها مشخص نیست</small>' : ''}
-            ${diff > 0 ? `<br><span class="cart-saving-badge">${fmt(diff)} تومان ارزان‌تر از خرید از یک فروشگاه!</span>` : ''}
-          </div>
-        </div>
-      `;
-    }
   }
+
+  const labelFor = (sh) => `${SITE_NAMES[sh.site] || sh.site}${sh.shop ? ` (${sh.shop})` : ''}`;
+  const planDiff = bestPlan && !bestPlan.feeUnknown && currentFeeKnown ? currentGrand - bestPlan.grand : 0;
+  const planDiffersFromCurrent = Boolean(
+    bestPlan &&
+      bestPlan.assignments.some((a) => {
+        const cur = pending.find((p) => p.id === a.id);
+        return cur && a.offer && (cur.site !== a.offer.site || String(cur.shop || '') !== String(a.offer.shop || '') || Number(cur.price) !== Number(a.offer.final));
+      }),
+  );
+
+  let optHtml = '';
+  if (bestPlan && (planDiff > 0 || (planDiffersFromCurrent && bestPlan.grand < currentGrand))) {
+    const desc =
+      bestPlan.type === 'single'
+        ? `خرید یکجای کل سبد از <b>${escapeHtml(labelFor(bestPlan.shops[0]))}</b>`
+        : `ترکیب <b>${escapeHtml(labelFor(bestPlan.shops[0]))}</b> (${faNum(bestPlan.counts[0])} کالا) + <b>${escapeHtml(labelFor(bestPlan.shops[1]))}</b> (${faNum(bestPlan.counts[1])} کالا)`;
+    optHtml = `
+      <div class="cart-opt-box">
+        <div class="cart-opt-head">
+          <span>${icon('split', 14)} پیشنهاد اقتصادی‌ترین سبد</span>
+          ${planDiff > 0 ? `<span>${fmt(planDiff)} تومان ارزان‌تر</span>` : ''}
+        </div>
+        <div class="cart-opt-summary">${desc}</div>
+        <div class="cart-opt-compare">
+          <span>سبد فعلی: <strong>${fmt(currentGrand)}</strong>${!currentFeeKnown ? ' (ارسال ناقص)' : ''}</span>
+          <span>پیشنهاد بهینه: <strong>${fmt(bestPlan.grand)} تومان</strong>${bestPlan.feeUnknown ? ' (ارسال ناقص)' : ''}</span>
+        </div>
+        <button id="applyOptimalCartBtn" class="btn primary btn-sm" type="button">اعمال ترکیب بهینه</button>
+      </div>
+    `;
+  }
+
+  const warnHtml = amazingWarnings.length
+    ? `<div class="cart-amazing-warn">${icon('bolt', 14)}<div>${amazingWarnings.map((w) => escapeHtml(w)).join('<br>')}</div></div>`
+    : '';
 
   box.classList.remove('hidden');
   box.innerHTML = `
@@ -788,19 +1674,53 @@ function renderBasketComparison() {
         `;
       })
       .join('')}
-    ${splitHtml}
+    ${optHtml}
+    ${warnHtml}
   `;
+
+  $('applyOptimalCartBtn')?.addEventListener('click', () => {
+    if (!bestPlan) return;
+    let changed = 0;
+    for (const { id, offer } of bestPlan.assignments) {
+      if (!offer) continue;
+      const target = state.cart.find((c) => c.id === id && !c.checked);
+      if (!target) continue;
+      target.site = offer.site;
+      target.shop = offer.shop || '';
+      target.price = offer.final;
+      if (offer.old) target.old = offer.old;
+      if (offer.discountPct) target.discountPct = offer.discountPct;
+      if (offer.deliveryFee !== null && offer.deliveryFee !== undefined) target.deliveryFee = offer.deliveryFee;
+      if (offer.deliveryTime !== null && offer.deliveryTime !== undefined) target.deliveryTime = offer.deliveryTime;
+      if (offer.deliveryTimeText) target.deliveryTimeText = offer.deliveryTimeText;
+      if (offer.url) target.url = safeUrl(offer.url);
+      target.isAmazing = Boolean(offer.isAmazing);
+      changed++;
+    }
+    if (changed) {
+      saveJson(CART_KEY, state.cart);
+      updateCounts();
+      renderCart();
+      showToast(planDiff > 0 ? `ترکیب بهینه اعمال شد (${fmt(planDiff)} تومان صرفه‌جویی!)` : 'ترکیب بهینه سبد اعمال شد');
+    }
+  });
 }
 
 function renderCart() {
   const box = $('cartList');
   box.innerHTML = '';
+  const multiBtn = $('compareCartAddressesBtn');
+  if (multiBtn) {
+    const canCompare = (state.app?.addresses || []).length >= 2 && state.cart.some((i) => !i.checked);
+    multiBtn.classList.toggle('hidden', !canCompare);
+  }
   renderBasketComparison();
   if (!state.cart.length) {
     box.innerHTML = `<div class="list-empty">لیست خرید خالی است. روی آیکون سبد کارت‌ها بزنید تا کالاها مقایسه شوند.</div>`;
     $('cartSummary').textContent = '';
     return;
   }
+  hydrateCartStoreDeliveryFees();
   const save = () => {
     saveJson(CART_KEY, state.cart);
     updateCounts();
@@ -833,9 +1753,19 @@ function renderCart() {
     info.className = 'list-info';
     const linkHref = safeUrl(item.url);
     const spark = sparklineSvg(state.priceHistory[item.id] || []);
+    const storeFallback = lookupKnownStoreDelivery(item.site, item.shop);
+    const itemFee = item.deliveryFee !== null && item.deliveryFee !== undefined ? Number(item.deliveryFee) : storeFallback?.deliveryFee ?? null;
+    const itemTime = item.deliveryTime ?? storeFallback?.deliveryTime ?? null;
+    const itemTimeText = item.deliveryTimeText || storeFallback?.deliveryTimeText || '';
+    const delParts = [];
+    if (itemFee === 0) delParts.push(`<span class="free">${icon('truck', 12)} ارسال رایگان</span>`);
+    else if (itemFee > 0) delParts.push(`<span>${icon('truck', 12)} ارسال ${fmt(itemFee)} تومان</span>`);
+    if (itemTimeText) delParts.push(`<span>${icon('clock', 12)} ${escapeHtml(itemTimeText)}</span>`);
+    else if (itemTime) delParts.push(`<span>${icon('clock', 12)} حدود ${faNum(itemTime)} دقیقه</span>`);
     info.innerHTML = `
       ${linkHref ? `<a class="list-title" href="${escapeHtml(linkHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>` : `<span class="list-title">${escapeHtml(item.title)}</span>`}
-      <span class="list-meta"><span>${fmt(item.price)} تومان · ${escapeHtml(SITE_NAMES[item.site] || item.site)}</span>${spark}</span>
+      <span class="list-meta"><span>${fmt(item.price)} تومان · ${escapeHtml(SITE_NAMES[item.site] || item.site)}${item.shop ? ` (${escapeHtml(item.shop)})` : ''}</span>${spark}</span>
+      ${delParts.length ? `<span class="list-delivery">${delParts.join(' · ')}</span>` : ''}
     `;
     row.appendChild(info);
 
@@ -996,20 +1926,49 @@ function isGenericGpsLabel(label) {
   return !s || s === 'موقعیت فعلی من (GPS)' || s.startsWith('موقعیت GPS (');
 }
 
+function addressStreetLabel(a) {
+  if (!a) return 'آدرس ثبت نشده';
+  return a.label === 'موقعیت فعلی من (GPS)' ? `موقعیت GPS (${formatCoords(a)})` : (a.label || 'آدرس');
+}
+
+function addressShortLabel(a) {
+  if (!a) return 'آدرس ثبت نشده';
+  const name = String(a.name || '').trim();
+  return name || addressStreetLabel(a);
+}
+
+function addressNameInputValue() {
+  return String($('addressNameInput')?.value || '').trim().slice(0, 40);
+}
+
+function clearAddressNameInput() {
+  const el = $('addressNameInput');
+  if (el) el.value = '';
+}
+
 function renderAddress() {
   const a = state.app?.address;
   if (!a) return;
   const list = searchingAddresses();
-  const displayLabel = a.label === 'موقعیت فعلی من (GPS)' ? `موقعیت GPS (${formatCoords(a)})` : a.label;
-  const label = list.length > 1 ? `${displayLabel} (+${faNum(list.length - 1)})` : displayLabel;
+  const displayLabel = addressStreetLabel(a);
+  const shortLabel = addressShortLabel(a);
+  const label = list.length > 1 ? `${shortLabel} (+${faNum(list.length - 1)})` : shortLabel;
   if ($('addressTriggerLabel')) $('addressTriggerLabel').textContent = label;
   const extra = list.length > 1 ? ` — جستجو در ${faNum(list.length)} آدرس` : '';
   const coordsText = formatCoords(a);
   const currentEl = $('currentAddress');
   if (currentEl) {
-    currentEl.innerHTML = `<span>آدرس فعال: ${escapeHtml(displayLabel + extra)}</span>${
+    const activeHeading = a.name
+      ? `<span class="address-name-badge">${escapeHtml(a.name)}</span> ${escapeHtml(displayLabel + extra)}`
+      : escapeHtml(displayLabel + extra);
+    currentEl.innerHTML = `<span>آدرس فعال: ${activeHeading}</span>${
       coordsText ? `<small class="current-address-coords">${escapeHtml(coordsText)}</small>` : ''
     }`;
+  }
+  const multiBtn = $('compareCartAddressesBtn');
+  if (multiBtn) {
+    const canCompare = (state.app?.addresses || []).length >= 2 && state.cart.some((i) => !i.checked);
+    multiBtn.classList.toggle('hidden', !canCompare);
   }
   renderAddressList();
   syncSidebar();
@@ -1031,10 +1990,22 @@ function renderAddressList() {
     if (editingAddressId === addr.id) {
       const wrap = document.createElement('div');
       wrap.className = 'address-edit-row';
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.value = addr.label || '';
-      input.placeholder = 'مثلاً خانه یا محل کار';
+      const fields = document.createElement('div');
+      fields.className = 'address-edit-fields';
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.maxLength = 40;
+      nameInput.value = addr.name || '';
+      nameInput.placeholder = 'نام دلخواه (اختیاری؛ مثلاً خانه، محل کار)';
+
+      const labelInput = document.createElement('input');
+      labelInput.type = 'text';
+      labelInput.value = addr.label || '';
+      labelInput.placeholder = 'نشانی کامل آدرس';
+
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'address-edit-actions';
       const saveBtn = document.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'btn primary btn-sm';
@@ -1043,23 +2014,27 @@ function renderAddressList() {
       cancelBtn.type = 'button';
       cancelBtn.className = 'btn ghost btn-sm';
       cancelBtn.textContent = 'لغو';
-      const doRename = () => renameAddress(addr.id, input.value);
+      const doRename = () => renameAddress(addr.id, nameInput.value, labelInput.value);
       saveBtn.addEventListener('click', doRename);
-      input.addEventListener('keydown', (e) => {
+      const onKey = (e) => {
         if (e.key === 'Enter') doRename();
         if (e.key === 'Escape') {
           editingAddressId = null;
           renderAddressList();
         }
-      });
+      };
+      nameInput.addEventListener('keydown', onKey);
+      labelInput.addEventListener('keydown', onKey);
       cancelBtn.addEventListener('click', () => {
         editingAddressId = null;
         renderAddressList();
       });
-      wrap.append(input, saveBtn, cancelBtn);
+      fields.append(nameInput, labelInput);
+      actionsWrap.append(cancelBtn, saveBtn);
+      wrap.append(fields, actionsWrap);
       row.appendChild(wrap);
       box.appendChild(row);
-      setTimeout(() => input.focus(), 20);
+      setTimeout(() => nameInput.focus(), 20);
       continue;
     }
 
@@ -1067,7 +2042,7 @@ function renderAddressList() {
       const wrap = document.createElement('div');
       wrap.className = 'address-confirm-row';
       const msg = document.createElement('span');
-      msg.textContent = `حذف «${addr.label}»؟`;
+      msg.textContent = `حذف «${addressShortLabel(addr)}»؟`;
       const btns = document.createElement('div');
       btns.className = 'address-confirm-actions';
       const yes = document.createElement('button');
@@ -1096,13 +2071,17 @@ function renderAddressList() {
     const pick = document.createElement('button');
     pick.type = 'button';
     pick.className = 'address-pick';
-    const labelText = addr.label === 'موقعیت فعلی من (GPS)' ? `موقعیت GPS (${formatCoords(addr)})` : addr.label;
+    const labelText = addressStreetLabel(addr);
     const coords = formatCoords(addr);
     const cityHint = activeCityLabelFor(addr);
     const subParts = [];
     if (isGenericGpsLabel(addr.label) && cityHint) subParts.push(`نزدیک ${cityHint}`);
     if (coords && !labelText.includes(coords)) subParts.push(coords);
-    pick.innerHTML = `<span>${escapeHtml(labelText)}${addr.id === activeId ? ' (فعال)' : ''}</span>${
+    const activeSuffix = addr.id === activeId ? ' (فعال)' : '';
+    const headHtml = addr.name
+      ? `<span class="address-pick-head"><span class="address-name-badge">${escapeHtml(addr.name)}</span>${activeSuffix ? `<small>${escapeHtml(activeSuffix.trim())}</small>` : ''}</span><span class="address-pick-street">${escapeHtml(labelText)}</span>`
+      : `<span>${escapeHtml(labelText + activeSuffix)}</span>`;
+    pick.innerHTML = `${headHtml}${
       subParts.length ? `<small class="address-pick-sub">${escapeHtml(subParts.join(' · '))}</small>` : ''
     }`;
     pick.addEventListener('click', () => selectAddress(addr.id));
@@ -1114,8 +2093,8 @@ function renderAddressList() {
     editBtn.type = 'button';
     editBtn.className = 'icon-btn';
     editBtn.innerHTML = icon('edit', 15);
-    editBtn.setAttribute('aria-label', 'ویرایش نام آدرس');
-    editBtn.title = 'ویرایش نام';
+    editBtn.setAttribute('aria-label', 'ویرایش نام و نشانی آدرس');
+    editBtn.title = 'ویرایش نام و نشانی';
     editBtn.addEventListener('click', () => {
       confirmDeleteAddressId = null;
       editingAddressId = addr.id;
@@ -1144,19 +2123,20 @@ function renderAddressList() {
   if ($('searchAll')) $('searchAll').checked = state.app?.searchAll !== false;
 }
 
-async function renameAddress(id, rawLabel) {
+async function renameAddress(id, rawName, rawLabel) {
+  const name = String(rawName || '').trim().slice(0, 40);
   const label = String(rawLabel || '').trim();
   if (!label) {
-    showToast('نام آدرس نمی‌تواند خالی باشد');
+    showToast('نشانی آدرس نمی‌تواند خالی باشد');
     return;
   }
   try {
-    state.app = await api('/api/addresses/rename', { method: 'POST', body: JSON.stringify({ id, label }) });
+    state.app = await api('/api/addresses/rename', { method: 'POST', body: JSON.stringify({ id, name, label }) });
     editingAddressId = null;
     renderAddress();
-    showToast('نام آدرس ویرایش شد');
+    showToast('آدرس ویرایش شد');
   } catch (err) {
-    showToast(err.message || 'ویرایش نام آدرس ناموفق بود');
+    showToast(err.message || 'ویرایش آدرس ناموفق بود');
   }
 }
 
@@ -1337,7 +2317,12 @@ function renderProvinceResults(data, q, info) {
     if (o.shop) metaParts.push(`<span>· ${escapeHtml(o.shop)}</span>`);
     if (o.addressLabel) metaParts.push(`<span>· ${escapeHtml(o.addressLabel)}</span>`);
     if (o.deliveryFee === 0) metaParts.push('<span class="cond-chip free">ارسال رایگان</span>');
-    else if (o.deliveryFee > 0) metaParts.push(`<span>· ارسال ${fmt(o.deliveryFee)} تومان</span>`);
+    else if (o.deliveryFee > 0) metaParts.push(`<span class="cond-chip">${icon('truck', 11)} ارسال ${fmt(o.deliveryFee)} تومان</span>`);
+    if (o.deliveryTimeText) metaParts.push(`<span class="cond-chip">${icon('clock', 11)} ${escapeHtml(o.deliveryTimeText)}</span>`);
+    else if (o.deliveryTime) metaParts.push(`<span class="cond-chip">${icon('clock', 11)} حدود ${faNum(o.deliveryTime)} دقیقه</span>`);
+    const amzMark = o.isAmazing
+      ? `<span class="amazing-mark" title="شگفت‌انگیز" aria-label="شگفت‌انگیز">${icon('bolt', 12)}</span>`
+      : '';
     row.innerHTML = `
       <div class="province-offer-thumb">${
         imgUrl
@@ -1345,7 +2330,11 @@ function renderProvinceResults(data, q, info) {
           : icon('imageOff', 20)
       }</div>
       <div class="province-offer-info">
-        ${url ? `<a class="province-offer-title" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(o.title || q)}</a>` : `<span class="province-offer-title">${escapeHtml(o.title || q)}</span>`}
+        ${
+          url
+            ? `<a class="province-offer-title" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${amzMark}${escapeHtml(o.title || q)}</a>`
+            : `<span class="province-offer-title">${amzMark}${escapeHtml(o.title || q)}</span>`
+        }
         <div class="province-offer-meta">${metaParts.join('')}</div>
         <div class="province-offer-price-row">
           <span class="province-offer-price">${fmt(o.final)} تومان</span>
@@ -1424,15 +2413,19 @@ function renderPresetCities() {
 }
 
 async function setPresetCity(city) {
+  const name = addressNameInputValue();
   try {
+    const payload = { lat: city.lat, lon: city.lon, label: city.label };
+    if (name) payload.name = name;
     state.app = await api('/api/address', {
       method: 'POST',
-      body: JSON.stringify({ lat: city.lat, lon: city.lon, label: city.label }),
+      body: JSON.stringify(payload),
     });
     $('addressInput').value = '';
+    clearAddressNameInput();
     closeModal('addressModal');
     afterAddressesChanged();
-    showToast(`آدرس به «${city.label}» تغییر کرد`);
+    showToast(`آدرس به «${name || city.label}» تغییر کرد`);
   } catch (err) {
     setNotice(err.message, 'error');
   }
@@ -1456,13 +2449,17 @@ async function useMyLocation() {
       });
     });
     // Omit label so server/native-bridge reverse-geocodes the exact Persian street/neighborhood
+    const name = addressNameInputValue();
+    const payload = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    if (name) payload.name = name;
     state.app = await api('/api/address', {
       method: 'POST',
-      body: JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      body: JSON.stringify(payload),
     });
+    clearAddressNameInput();
     closeModal('addressModal');
     afterAddressesChanged();
-    const resolved = state.app?.address?.label;
+    const resolved = state.app?.address?.name || state.app?.address?.label;
     showToast(resolved ? `موقعیت ثبت شد: ${resolved}` : 'موقعیت فعلی ثبت شد');
   } catch (err) {
     let msg = err.message || 'دریافت موقعیت ممکن نشد';
@@ -1502,6 +2499,7 @@ async function upgradeLegacyGpsLabel() {
 
 async function submitAddress() {
   const query = $('addressInput').value.trim();
+  const name = addressNameInputValue();
   if (query.length < 2) {
     showToast('نام محله یا شهر را وارد کنید');
     return;
@@ -1509,8 +2507,11 @@ async function submitAddress() {
   const btn = $('addressBtn');
   btn.disabled = true;
   try {
-    state.app = await api('/api/address', { method: 'POST', body: JSON.stringify({ query }) });
+    const payload = { query };
+    if (name) payload.name = name;
+    state.app = await api('/api/address', { method: 'POST', body: JSON.stringify(payload) });
     $('addressInput').value = '';
+    clearAddressNameInput();
     closeModal('addressModal');
     afterAddressesChanged();
     showToast('آدرس جدید ثبت شد');
@@ -1621,13 +2622,17 @@ async function goToMapGps() {
 async function confirmMapPick() {
   if (!mapSelected) return;
   const btn = $('mapPickConfirm');
+  const name = addressNameInputValue();
   btn.disabled = true;
   btn.textContent = 'در حال ذخیره…';
   try {
+    const payload = { lat: mapSelected.lat, lon: mapSelected.lon };
+    if (name) payload.name = name;
     state.app = await api('/api/address', {
       method: 'POST',
-      body: JSON.stringify({ lat: mapSelected.lat, lon: mapSelected.lon }),
+      body: JSON.stringify(payload),
     });
+    clearAddressNameInput();
     closeModal('mapModal');
     closeModal('addressModal');
     afterAddressesChanged();
@@ -1638,6 +2643,291 @@ async function confirmMapPick() {
     btn.disabled = false;
     btn.textContent = 'تأیید موقعیت';
   }
+}
+
+/* ---------- Quick Multi-Address Price & Delivery Comparison ---------- */
+
+function parseDeliveryMinutesFromOffer(offer) {
+  if (!offer) return null;
+  if (offer.deliveryTime !== null && offer.deliveryTime !== undefined && Number.isFinite(Number(offer.deliveryTime)) && Number(offer.deliveryTime) > 0) {
+    return Number(offer.deliveryTime);
+  }
+  const text = String(offer.deliveryTimeText || '').trim();
+  if (!text) return null;
+  const en = text.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const nums = en.match(/\d+/g)?.map(Number).filter((n) => Number.isFinite(n) && n > 0) || [];
+  if (!nums.length) return null;
+  const minVal = Math.min(...nums);
+  if (/ساعت/.test(text)) return minVal * 60;
+  return minVal;
+}
+
+function encodeSingleLocParam(addr) {
+  const lat = Number(addr.lat);
+  const lon = Number(addr.lon);
+  const lbl = String(addr.name || addr.label || '').replace(/,/g, ' ').trim();
+  return `${lat},${lon},${lbl}`;
+}
+
+function renderMultiAddrResults(rows, { mode = 'product', totalItems = 1 } = {}) {
+  const box = $('multiAddrResults');
+  if (!box) return;
+  box.innerHTML = '';
+  const available = rows.filter((r) => r.found && r.grandTotal !== null);
+  if (!available.length) {
+    box.innerHTML = `<div class="multi-addr-empty">در هیچ‌کدام از آدرس‌های ذخیره‌شده نتیجه مشابهی پیدا نشد.</div>`;
+    return;
+  }
+  const fullMatches = mode === 'cart' ? available.filter((r) => r.covered === totalItems) : available;
+  const pricePool = fullMatches.length ? fullMatches : available;
+  const minTotal = Math.min(...pricePool.map((r) => r.grandTotal));
+  const timedPool = pricePool.filter((r) => r.deliveryMin !== null && Number.isFinite(r.deliveryMin));
+  const minTime = timedPool.length ? Math.min(...timedPool.map((r) => r.deliveryMin)) : null;
+
+  const activeId = state.app?.address?.id;
+  const sorted = [...rows].sort((a, b) => {
+    if (a.found !== b.found) return a.found ? -1 : 1;
+    if (mode === 'cart' && a.covered !== b.covered) return b.covered - a.covered;
+    return (a.grandTotal ?? Infinity) - (b.grandTotal ?? Infinity);
+  });
+
+  for (const r of sorted) {
+    const isCheapest = r.found && pricePool.includes(r) && r.grandTotal === minTotal;
+    const isFastest = r.found && minTime !== null && r.deliveryMin === minTime && pricePool.includes(r);
+    const isActive = r.addr.id === activeId;
+
+    const card = document.createElement('div');
+    card.className = `multi-addr-card${isCheapest ? ' is-best' : ''}${isActive ? ' is-active' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'multi-addr-head';
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'multi-addr-title-wrap';
+    const displayName = addressShortLabel(r.addr);
+    const street = addressStreetLabel(r.addr);
+    titleWrap.innerHTML = `
+      <div class="multi-addr-title">
+        <span>${escapeHtml(displayName)}</span>
+        ${isActive ? '<span class="address-name-badge">فعال</span>' : ''}
+      </div>
+      ${r.addr.name && street !== r.addr.name ? `<span class="multi-addr-street">${escapeHtml(street)}</span>` : ''}
+    `;
+
+    const badges = document.createElement('div');
+    badges.className = 'multi-addr-badges';
+    if (isCheapest) {
+      badges.innerHTML += `<span class="multi-addr-badge cheapest">${icon('trendDown', 12)} ارزان‌ترین</span>`;
+    }
+    if (isFastest) {
+      badges.innerHTML += `<span class="multi-addr-badge fastest">${icon('bolt', 12)} سریع‌ترین</span>`;
+    }
+    head.append(titleWrap, badges);
+    card.appendChild(head);
+
+    if (!r.found) {
+      const empty = document.createElement('div');
+      empty.className = 'multi-addr-sub';
+      empty.textContent = r.error ? `خطا در استعلام: ${r.error}` : 'موجود نیست';
+      card.appendChild(empty);
+    } else {
+      const meta = document.createElement('div');
+      meta.className = 'multi-addr-meta';
+      const parts = [];
+      parts.push(`<span class="multi-addr-price">${fmt(r.grandTotal)} تومان</span>`);
+      if (mode === 'cart') {
+        parts.push(`<span class="multi-addr-sub">پوشش ${faNum(r.covered)} از ${faNum(totalItems)} کالا</span>`);
+      }
+      if (r.deliveryFee === 0) {
+        parts.push(`<span class="multi-addr-sub">${icon('truck', 12)} ارسال رایگان</span>`);
+      } else if (r.deliveryFee !== null && r.deliveryFee > 0) {
+        parts.push(`<span class="multi-addr-sub">${icon('truck', 12)} ارسال ${fmt(r.deliveryFee)} تومان</span>`);
+      } else {
+        parts.push(`<span class="multi-addr-sub">${icon('truck', 12)} هزینه ارسال نامشخص</span>`);
+      }
+      if (r.deliveryTimeText) {
+        parts.push(`<span class="multi-addr-sub">${icon('clock', 12)} ${escapeHtml(r.deliveryTimeText)}</span>`);
+      } else if (r.deliveryMin !== null) {
+        parts.push(`<span class="multi-addr-sub">${icon('clock', 12)} حدود ${faNum(r.deliveryMin)} دقیقه</span>`);
+      }
+      meta.innerHTML = parts.join('');
+      card.appendChild(meta);
+
+      const foot = document.createElement('div');
+      foot.className = 'multi-addr-actions';
+      const storeLine = document.createElement('span');
+      storeLine.className = 'multi-addr-sub';
+      if (mode === 'product') {
+        const siteLabel = SITE_NAMES[r.site] || r.site || '';
+        storeLine.textContent = `${siteLabel}${r.shop ? ` · ${r.shop}` : ''}${r.isAmazing ? ' · شگفت‌انگیز' : ''}`;
+      } else {
+        storeLine.textContent = `جمع کالاها: ${fmt(r.subtotal)} تومان${r.shopsLabel ? ` · ${r.shopsLabel}` : ''}`;
+      }
+      foot.appendChild(storeLine);
+
+      if (!isActive) {
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'btn primary btn-sm';
+        useBtn.textContent = 'انتخاب این آدرس';
+        useBtn.addEventListener('click', () => {
+          closeModal('multiAddrModal');
+          closeModal('cartModal');
+          selectAddress(r.addr.id);
+        });
+        foot.appendChild(useBtn);
+      }
+      card.appendChild(foot);
+    }
+
+    box.appendChild(card);
+  }
+}
+
+async function compareProductAcrossAddresses(item) {
+  const addresses = (state.app?.addresses || []).slice(0, 5);
+  if (addresses.length < 2) {
+    showToast('برای مقایسه، حداقل ۲ آدرس ذخیره کنید');
+    openModal('addressModal');
+    return;
+  }
+  const q = String(item?.title || '').trim();
+  if (q.length < 2) return;
+
+  $('multiAddrTitle').textContent = 'مقایسه سریع بین آدرس‌ها';
+  $('multiAddrSubtitle').textContent = q;
+  const statusEl = $('multiAddrStatus');
+  statusEl.textContent = `در حال مقایسه قیمت و زمان ارسال در ${faNum(addresses.length)} آدرس…`;
+  statusEl.classList.remove('hidden');
+  $('multiAddrResults').innerHTML = '';
+  openModal('multiAddrModal');
+
+  const sites = sitesParam();
+  const rows = await Promise.all(
+    addresses.map(async (addr) => {
+      try {
+        const loc = encodeSingleLocParam(addr);
+        const data = await api(`/api/search?q=${encodeURIComponent(q)}&locs=${encodeURIComponent(loc)}&sites=${encodeURIComponent(sites)}&sort=price&flat=1&page=1`);
+        const offers = Array.isArray(data?.offers) ? data.offers : [];
+        if (!offers.length) return { addr, found: false };
+        const scored = offers
+          .filter((o) => Number(o.final) > 0)
+          .map((o) => {
+            const fee = o.deliveryFee !== null && o.deliveryFee !== undefined && Number.isFinite(Number(o.deliveryFee)) ? Number(o.deliveryFee) : null;
+            const dMin = parseDeliveryMinutesFromOffer(o);
+            const grand = Number(o.final) + (fee ?? 0);
+            return { offer: o, fee, dMin, grand };
+          })
+          .sort((a, b) => a.grand - b.grand);
+        if (!scored.length) return { addr, found: false };
+        const best = scored[0];
+        return {
+          addr,
+          found: true,
+          covered: 1,
+          subtotal: Number(best.offer.final),
+          deliveryFee: best.fee,
+          grandTotal: best.grand,
+          deliveryMin: best.dMin,
+          deliveryTimeText: best.offer.deliveryTimeText || '',
+          site: best.offer.site,
+          shop: best.offer.shop || '',
+          isAmazing: Boolean(best.offer.isAmazing),
+        };
+      } catch (err) {
+        return { addr, found: false, error: err.message || 'خطا' };
+      }
+    }),
+  );
+
+  statusEl.textContent = `مقایسه در ${faNum(addresses.length)} آدرس تکمیل شد (جمع قیمت کالا + هزینه ارسال).`;
+  renderMultiAddrResults(rows, { mode: 'product', totalItems: 1 });
+}
+
+async function compareCartAcrossAddresses() {
+  const addresses = (state.app?.addresses || []).slice(0, 5);
+  if (addresses.length < 2) {
+    showToast('برای مقایسه، حداقل ۲ آدرس ذخیره کنید');
+    return;
+  }
+  const pending = state.cart.filter((i) => !i.checked).slice(0, 5);
+  if (!pending.length) {
+    showToast('کالای خریداری‌نشده‌ای در سبد نیست');
+    return;
+  }
+
+  $('multiAddrTitle').textContent = 'مقایسه سبد خرید بین آدرس‌ها';
+  $('multiAddrSubtitle').textContent = `${faNum(pending.length)} کالا در ${faNum(addresses.length)} آدرس ذخیره‌شده`;
+  const statusEl = $('multiAddrStatus');
+  statusEl.textContent = 'در حال بررسی قیمت کالاها و هزینه ارسال در همه آدرس‌ها…';
+  statusEl.classList.remove('hidden');
+  $('multiAddrResults').innerHTML = '';
+  openModal('multiAddrModal');
+
+  const sites = sitesParam();
+  const rows = await Promise.all(
+    addresses.map(async (addr) => {
+      try {
+        const loc = encodeSingleLocParam(addr);
+        const itemResults = await Promise.all(
+          pending.map(async (item) => {
+            const q = String(item.title || '').trim();
+            if (q.length < 2) return null;
+            const data = await api(`/api/search?q=${encodeURIComponent(q)}&locs=${encodeURIComponent(loc)}&sites=${encodeURIComponent(sites)}&sort=price&flat=1&page=1`);
+            const offers = (data?.offers || []).filter((o) => Number(o.final) > 0);
+            if (!offers.length) return null;
+            offers.sort((a, b) => {
+              const af = Number(a.final) + (a.deliveryFee !== null && a.deliveryFee !== undefined ? Number(a.deliveryFee) : 0);
+              const bf = Number(b.final) + (b.deliveryFee !== null && b.deliveryFee !== undefined ? Number(b.deliveryFee) : 0);
+              return af - bf;
+            });
+            return { qty: item.qty || 1, offer: offers[0] };
+          }),
+        );
+        const matched = itemResults.filter(Boolean);
+        if (!matched.length) return { addr, found: false, covered: 0 };
+
+        let subtotal = 0;
+        const shopFees = new Map();
+        const shopNames = new Set();
+        let maxTime = null;
+        let maxTimeText = '';
+        for (const m of matched) {
+          subtotal += Number(m.offer.final) * m.qty;
+          const shopKey = `${m.offer.site}|${m.offer.shop || ''}`;
+          const fee = m.offer.deliveryFee !== null && m.offer.deliveryFee !== undefined && Number.isFinite(Number(m.offer.deliveryFee))
+            ? Number(m.offer.deliveryFee)
+            : null;
+          if (fee !== null) {
+            const prevFee = shopFees.get(shopKey);
+            shopFees.set(shopKey, prevFee === undefined ? fee : Math.max(prevFee, fee));
+          }
+          shopNames.add(SITE_NAMES[m.offer.site] || m.offer.site);
+          const dMin = parseDeliveryMinutesFromOffer(m.offer);
+          if (dMin !== null && (maxTime === null || dMin > maxTime)) {
+            maxTime = dMin;
+            maxTimeText = m.offer.deliveryTimeText || '';
+          }
+        }
+        const totalFee = shopFees.size ? [...shopFees.values()].reduce((s, v) => s + v, 0) : null;
+        return {
+          addr,
+          found: true,
+          covered: matched.length,
+          subtotal,
+          deliveryFee: totalFee,
+          grandTotal: subtotal + (totalFee ?? 0),
+          deliveryMin: maxTime,
+          deliveryTimeText: maxTimeText,
+          shopsLabel: [...shopNames].slice(0, 3).join('، '),
+        };
+      } catch (err) {
+        return { addr, found: false, covered: 0, error: err.message || 'خطا' };
+      }
+    }),
+  );
+
+  statusEl.textContent = `بررسی سبد در ${faNum(addresses.length)} آدرس تکمیل شد (ارزان‌ترین ترکیب + هزینه ارسال فروشگاه‌ها).`;
+  renderMultiAddrResults(rows, { mode: 'cart', totalItems: pending.length });
 }
 
 /* ---------- Accounts ---------- */
@@ -1816,17 +3106,15 @@ function renderSidebarCategories() {
 
 function syncSidebar() {
   const addr = state.app?.address;
-  const label = !addr
-    ? 'آدرس ثبت نشده'
-    : addr.label === 'موقعیت فعلی من (GPS)'
-      ? `موقعیت GPS (${formatCoords(addr)})`
-      : addr.label;
+  const label = !addr ? 'آدرس ثبت نشده' : addressShortLabel(addr);
   if ($('sidebarAddressLabel')) $('sidebarAddressLabel').textContent = label;
   const favLen = state.favorites.length;
+  const favDropCount = state.favorites.filter((f) => Boolean(favoriteDropInfo(f))).length;
   const pendingQty = state.cart.reduce((n, i) => n + (i.checked ? 0 : i.qty || 1), 0);
   if ($('sidebarFavCount')) {
-    $('sidebarFavCount').textContent = faNum(favLen);
+    $('sidebarFavCount').textContent = favDropCount > 0 ? `${faNum(favLen)} ↓` : faNum(favLen);
     $('sidebarFavCount').classList.toggle('hidden', favLen <= 0);
+    $('sidebarFavCount').classList.toggle('has-drop', favDropCount > 0);
   }
   if ($('sidebarCartCount')) {
     $('sidebarCartCount').textContent = faNum(pendingQty);
@@ -2432,6 +3720,8 @@ async function exportBackupJson() {
     settings: {
       theme: themeMode,
       palette: currentPalette(),
+      iconStyle: currentIconStyle(),
+      surfaceStyle: currentSurfaceStyle(),
       viewMode: state.viewMode,
       sort: state.sort,
       selectedSites: [...state.selectedSites],
@@ -2542,6 +3832,12 @@ async function importBackupJson(file) {
     }
     if (settings.palette) {
       applyPalette(settings.palette);
+    }
+    if (settings.iconStyle) {
+      applyIconStyle(settings.iconStyle);
+    }
+    if (settings.surfaceStyle) {
+      applySurfaceStyle(settings.surfaceStyle);
     }
     if (Array.isArray(settings.selectedSites)) {
       const valid = settings.selectedSites.filter((s) => SITE_KEYS.includes(s));
@@ -3365,7 +4661,11 @@ function renderStoreProducts(v) {
     const url = safeUrl(o.url);
     const title = document.createElement(url ? 'a' : 'div');
     title.className = 'store-product-title';
-    title.textContent = o.title || '';
+    if (o.isAmazing) {
+      title.innerHTML = `<span class="amazing-mark" title="شگفت‌انگیز" aria-label="شگفت‌انگیز">${icon('bolt', 11)}</span>${escapeHtml(o.title || '')}`;
+    } else {
+      title.textContent = o.title || '';
+    }
     if (url) {
       title.href = url;
       title.target = '_blank';
@@ -3396,6 +4696,7 @@ function renderCard(group) {
   card.dataset.distance = best.distanceKm !== null && best.distanceKm !== undefined ? String(best.distanceKm) : '';
   card.dataset.real = group.realDiscount === false ? '0' : '1';
   card.dataset.freeDelivery = best.deliveryFee === 0 ? '1' : '0';
+  card.dataset.amazing = best.isAmazing ? '1' : '0';
   card.dataset.site = best.site;
 
   // Thumbnail
@@ -3452,7 +4753,11 @@ function renderCard(group) {
 
   const title = document.createElement('h3');
   title.className = 'card-title';
-  title.textContent = group.title;
+  if (best.isAmazing) {
+    title.innerHTML = `<span class="amazing-mark" title="شگفت‌انگیز" aria-label="شگفت‌انگیز">${icon('bolt', 12)}</span>${escapeHtml(group.title)}`;
+  } else {
+    title.textContent = group.title;
+  }
   body.appendChild(title);
 
   if (state.multiAddress && best.addressLabel) {
@@ -3462,13 +4767,14 @@ function renderCard(group) {
     body.appendChild(addr);
   }
 
-  if (best.deliveryFee !== null && best.deliveryFee !== undefined || best.deliveryTime) {
+  if (best.deliveryFee !== null && best.deliveryFee !== undefined || best.deliveryTime || best.deliveryTimeText) {
     const del = document.createElement('div');
     del.className = 'card-delivery';
     const dParts = [];
     if (best.deliveryFee === 0) dParts.push(`<span class="free">${icon('truck', 14)} ارسال رایگان</span>`);
-    else if (best.deliveryFee > 0) dParts.push(`<span>${icon('truck', 14)} ${fmt(best.deliveryFee)} تومان</span>`);
-    if (best.deliveryTime) dParts.push(`<span>${icon('clock', 14)} حدود ${faNum(best.deliveryTime)} دقیقه</span>`);
+    else if (best.deliveryFee > 0) dParts.push(`<span>${icon('truck', 14)} ارسال ${fmt(best.deliveryFee)} تومان</span>`);
+    if (best.deliveryTimeText) dParts.push(`<span>${icon('clock', 14)} ${escapeHtml(best.deliveryTimeText)}</span>`);
+    else if (best.deliveryTime) dParts.push(`<span>${icon('clock', 14)} حدود ${faNum(best.deliveryTime)} دقیقه</span>`);
     del.innerHTML = dParts.join(' · ');
     body.appendChild(del);
   }
@@ -3505,6 +4811,14 @@ function renderCard(group) {
   `;
   body.appendChild(priceBlock);
 
+  if (state.sort === 'total_cost' && best.deliveryFee !== null && best.deliveryFee !== undefined && Number.isFinite(Number(best.deliveryFee))) {
+    const tc = document.createElement('div');
+    tc.className = 'card-total-cost';
+    const sum = Number(best.final || 0) + Number(best.deliveryFee || 0);
+    tc.textContent = best.deliveryFee === 0 ? `هزینه کل (ارسال رایگان): ${fmt(sum)} تومان` : `هزینه کل با ارسال: ${fmt(sum)} تومان`;
+    body.appendChild(tc);
+  }
+
   // Per-product province-wide search to find the cheapest store across the province
   const provInfo = currentProvinceInfo();
   if (provInfo.province) {
@@ -3521,6 +4835,20 @@ function renderCard(group) {
   }
 
   const item = itemFromGroup(group);
+
+  // Quick multi-address comparison when user has 2+ saved addresses
+  if ((state.app?.addresses || []).length >= 2) {
+    const cmpBtn = document.createElement('button');
+    cmpBtn.type = 'button';
+    cmpBtn.className = 'compare-addr-btn';
+    cmpBtn.innerHTML = `${icon('pin', 13)}<span>مقایسه در ${faNum(state.app.addresses.length)} آدرس</span>`;
+    cmpBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      compareProductAcrossAddresses(item);
+    });
+    body.appendChild(cmpBtn);
+  }
   const footer = document.createElement('div');
   footer.className = 'card-footer';
 
@@ -3554,21 +4882,21 @@ function renderCard(group) {
   favBtn.setAttribute('aria-label', 'ذخیره در علاقه‌مندی‌ها');
   favBtn.setAttribute('aria-pressed', String(favOn));
   favBtn.innerHTML = icon(favOn ? 'heartFilled' : 'heart', 17);
-  favBtn.addEventListener('click', () => toggleFavorite(item));
+  favBtn.addEventListener('click', () => toggleFavorite(item, favBtn));
 
   const cartBtn = document.createElement('button');
   cartBtn.type = 'button';
   cartBtn.className = 'icon-btn';
   cartBtn.setAttribute('aria-label', 'افزودن به سبد خرید');
   cartBtn.innerHTML = icon('cart', 17);
-  cartBtn.addEventListener('click', () => addToCart(item));
+  cartBtn.addEventListener('click', () => addToCart(item, cartBtn));
 
   const shareBtn = document.createElement('button');
   shareBtn.type = 'button';
   shareBtn.className = 'icon-btn';
   shareBtn.setAttribute('aria-label', 'اشتراک‌گذاری');
   shareBtn.innerHTML = icon('share', 17);
-  shareBtn.addEventListener('click', () => shareLink(safeBestUrl, group.title));
+  shareBtn.addEventListener('click', () => openShareCardModal(item));
 
   actions.append(favBtn, cartBtn, shareBtn);
   footer.append(link, actions);
@@ -3620,6 +4948,7 @@ function renderCard(group) {
   }
 
   card.appendChild(body);
+  setupCardLongPress(card, item, safeBestUrl);
   return card;
 }
 
@@ -3634,6 +4963,7 @@ function countActiveFilters() {
   if (f.maxDistance !== null) n++;
   if (f.realOnly) n++;
   if (f.freeDeliveryOnly) n++;
+  if (f.amazingOnly) n++;
   return n;
 }
 
@@ -3651,6 +4981,11 @@ function applyFilters() {
     freeChip.classList.toggle('active', !!f.freeDeliveryOnly);
     freeChip.setAttribute('aria-pressed', f.freeDeliveryOnly ? 'true' : 'false');
   }
+  const amazingChip = $('amazingOnlyChip');
+  if (amazingChip) {
+    amazingChip.classList.toggle('active', !!f.amazingOnly);
+    amazingChip.setAttribute('aria-pressed', f.amazingOnly ? 'true' : 'false');
+  }
   const invalidRange = f.minPrice !== null && f.maxPrice !== null && f.minPrice > f.maxPrice;
   $('priceFilterError')?.classList.toggle('hidden', !invalidRange);
 
@@ -3666,6 +5001,7 @@ function applyFilters() {
     const dist = card.dataset.distance ? Number(card.dataset.distance) : null;
     const isReal = card.dataset.real === '1';
     const isFree = card.dataset.freeDelivery === '1';
+    const isAmazing = card.dataset.amazing === '1';
     let ok = true;
     if (invalidRange) ok = false;
     if (f.minDiscount > 0 && discount < f.minDiscount) ok = false;
@@ -3674,6 +5010,7 @@ function applyFilters() {
     if (f.maxDistance !== null && (dist === null || dist > f.maxDistance)) ok = false;
     if (f.realOnly && !isReal) ok = false;
     if (f.freeDeliveryOnly && !isFree) ok = false;
+    if (f.amazingOnly && !isAmazing) ok = false;
     card.classList.toggle('filtered-out', !ok);
     if (ok) visible++;
   });
@@ -3690,7 +5027,8 @@ function syncFiltersFromInputs() {
   const maxDistance = distRaw ? Number(distRaw) : null;
   const realOnly = !!$('realDiscountOnly')?.checked;
   const freeDeliveryOnly = !!$('freeDeliveryOnly')?.checked;
-  state.filters = { minDiscount, minPrice, maxPrice, maxDistance, realOnly, freeDeliveryOnly };
+  const amazingOnly = !!$('amazingOnly')?.checked;
+  state.filters = { minDiscount, minPrice, maxPrice, maxDistance, realOnly, freeDeliveryOnly, amazingOnly };
   $('minDiscountValue').textContent = `${faNum(minDiscount)}٪`;
   applyFilters();
 }
@@ -3702,6 +5040,7 @@ function clearFilters() {
   if ($('maxDistance')) $('maxDistance').value = '';
   if ($('realDiscountOnly')) $('realDiscountOnly').checked = false;
   if ($('freeDeliveryOnly')) $('freeDeliveryOnly').checked = false;
+  if ($('amazingOnly')) $('amazingOnly').checked = false;
   syncFiltersFromInputs();
 }
 
@@ -3921,6 +5260,16 @@ function currentPalette() {
   return THEME_PALETTES.some((p) => p.id === id) ? id : 'red';
 }
 
+function currentIconStyle() {
+  const id = document.documentElement.dataset.iconStyle || 'outline';
+  return ICON_STYLES.some((s) => s.id === id) ? id : 'outline';
+}
+
+function currentSurfaceStyle() {
+  const id = document.documentElement.dataset.surfaceStyle || 'modern';
+  return SURFACE_STYLES.some((s) => s.id === id) ? id : 'modern';
+}
+
 function setThemeMode(dark) {
   try {
     localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
@@ -3955,6 +5304,40 @@ function applyPalette(name) {
   applyTheme(document.documentElement.dataset.theme === 'dark');
 }
 
+function applyIconStyle(style) {
+  const id = ICON_STYLES.some((s) => s.id === style) ? style : 'outline';
+  if (id === 'outline') delete document.documentElement.dataset.iconStyle;
+  else document.documentElement.dataset.iconStyle = id;
+  try {
+    localStorage.setItem(ICON_STYLE_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  syncAppearanceControls();
+}
+
+function applySurfaceStyle(style) {
+  const id = SURFACE_STYLES.some((s) => s.id === style) ? style : 'modern';
+  if (id === 'modern') delete document.documentElement.dataset.surfaceStyle;
+  else document.documentElement.dataset.surfaceStyle = id;
+  try {
+    localStorage.setItem(SURFACE_STYLE_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  syncAppearanceControls();
+}
+
+function applyThemePreset(preset) {
+  if (!preset) return;
+  applyPalette(preset.palette);
+  applyIconStyle(preset.iconStyle);
+  applySurfaceStyle(preset.surfaceStyle);
+  applyViewMode(preset.viewMode);
+  setThemeMode(Boolean(preset.dark));
+  showToast(`تم «${preset.name}» فعال شد`);
+}
+
 function applyViewMode(mode) {
   state.viewMode = VIEW_MODES.includes(mode) ? mode : 'grid';
   const box = $('results');
@@ -3979,14 +5362,27 @@ function applyViewMode(mode) {
 
 function syncAppearanceControls() {
   const dark = document.documentElement.dataset.theme === 'dark';
+  const paletteId = currentPalette();
+  const iconStyleId = currentIconStyle();
+  const surfaceStyleId = currentSurfaceStyle();
+
   document.querySelectorAll('[data-theme-mode]').forEach((btn) => {
     const active = (btn.dataset.themeMode === 'dark') === dark;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
-  const paletteId = currentPalette();
   document.querySelectorAll('.palette-btn').forEach((btn) => {
     const active = btn.dataset.palette === paletteId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('.icon-style-btn').forEach((btn) => {
+    const active = btn.dataset.iconStyle === iconStyleId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('.surface-style-btn').forEach((btn) => {
+    const active = btn.dataset.surfaceStyle === surfaceStyleId;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
@@ -3995,9 +5391,44 @@ function syncAppearanceControls() {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  document.querySelectorAll('.preset-theme-btn').forEach((btn) => {
+    const preset = THEME_PRESETS.find((p) => p.id === btn.dataset.presetId);
+    const active = Boolean(
+      preset &&
+        preset.dark === dark &&
+        preset.palette === paletteId &&
+        preset.iconStyle === iconStyleId &&
+        preset.surfaceStyle === surfaceStyleId &&
+        preset.viewMode === state.viewMode,
+    );
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
 }
 
 function renderAppearanceControls() {
+  const presetBox = $('themePresetOptions');
+  if (presetBox) {
+    presetBox.innerHTML = '';
+    for (const preset of THEME_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-theme-btn';
+      btn.dataset.presetId = preset.id;
+      const dots = preset.swatches
+        .map((c) => `<span class="preset-swatch-dot" style="background:${c}"></span>`)
+        .join('');
+      btn.innerHTML = `
+        <div class="preset-theme-top">
+          <span class="preset-theme-name">${escapeHtml(preset.name)}</span>
+          <span class="preset-swatch-row">${dots}</span>
+        </div>
+        <span class="preset-theme-meta">${escapeHtml(preset.meta)}</span>
+      `;
+      btn.addEventListener('click', () => applyThemePreset(preset));
+      presetBox.appendChild(btn);
+    }
+  }
   const paletteBox = $('paletteSwatches');
   if (paletteBox) {
     paletteBox.innerHTML = '';
@@ -4009,6 +5440,32 @@ function renderAppearanceControls() {
       btn.innerHTML = `<span class="palette-dot" style="background:${palette.color}"></span><span>${escapeHtml(palette.name)}</span>`;
       btn.addEventListener('click', () => applyPalette(palette.id));
       paletteBox.appendChild(btn);
+    }
+  }
+  const iconBox = $('iconStyleOptions');
+  if (iconBox) {
+    iconBox.innerHTML = '';
+    for (const st of ICON_STYLES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'icon-style-btn';
+      btn.dataset.iconStyle = st.id;
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="${st.id === 'soft' ? 'currentColor' : 'none'}" fill-opacity="${st.id === 'soft' ? '0.18' : '0'}" stroke="currentColor" stroke-width="${st.sampleStroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>${escapeHtml(st.name)}</span>`;
+      btn.addEventListener('click', () => applyIconStyle(st.id));
+      iconBox.appendChild(btn);
+    }
+  }
+  const surfaceBox = $('surfaceStyleOptions');
+  if (surfaceBox) {
+    surfaceBox.innerHTML = '';
+    for (const sf of SURFACE_STYLES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'surface-style-btn';
+      btn.dataset.surfaceStyle = sf.id;
+      btn.innerHTML = `<span class="surface-mini-preview ${sf.id}" aria-hidden="true"></span><span>${escapeHtml(sf.name)}</span>`;
+      btn.addEventListener('click', () => applySurfaceStyle(sf.id));
+      surfaceBox.appendChild(btn);
     }
   }
   const viewBox = $('viewModeOptions');
@@ -4025,6 +5482,209 @@ function renderAppearanceControls() {
     }
   }
   syncAppearanceControls();
+}
+
+/* ---------- Mobile Long-Press Quick-Action Popup ---------- */
+
+let activeQuickCard = null;
+let quickMenuCloseTimer = null;
+
+function isMobileQuickMenuViewport() {
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+
+function closeCardQuickMenu() {
+  const backdrop = $('cardQuickBackdrop');
+  if (!backdrop || backdrop.classList.contains('hidden')) return;
+  if (quickMenuCloseTimer) clearTimeout(quickMenuCloseTimer);
+  backdrop.classList.add('is-closing');
+  quickMenuCloseTimer = setTimeout(() => {
+    backdrop.classList.add('hidden');
+    backdrop.classList.remove('is-closing');
+    backdrop.setAttribute('aria-hidden', 'true');
+    activeQuickCard = null;
+    quickMenuCloseTimer = null;
+  }, 160);
+}
+
+function openCardQuickMenu(card, item, safeBestUrl) {
+  const backdrop = $('cardQuickBackdrop');
+  if (!backdrop || !item) return;
+  if (quickMenuCloseTimer) {
+    clearTimeout(quickMenuCloseTimer);
+    quickMenuCloseTimer = null;
+  }
+  backdrop.classList.remove('is-closing');
+  activeQuickCard = { card, item, safeBestUrl };
+
+  const thumb = $('cardQuickThumb');
+  const imgSrc = optimizeImageUrl(item.image);
+  if (thumb) {
+    if (imgSrc) {
+      thumb.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = imgSrc;
+      img.alt = item.title || '';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => {
+        thumb.innerHTML = icon('imageOff', 20);
+      });
+      thumb.appendChild(img);
+    } else {
+      thumb.innerHTML = icon('imageOff', 20);
+    }
+  }
+
+  const titleEl = $('cardQuickTitle');
+  if (titleEl) {
+    if (item.isAmazing) {
+      titleEl.innerHTML = `<span class="amazing-mark" title="شگفت‌انگیز" aria-label="شگفت‌انگیز">${icon('bolt', 11)}</span>${escapeHtml(item.title || '')}`;
+    } else {
+      titleEl.textContent = item.title || '';
+    }
+  }
+
+  const metaEl = $('cardQuickMeta');
+  if (metaEl) {
+    const storeName = SITE_NAMES[item.site] || item.site || '';
+    metaEl.textContent = `${fmt(item.final || 0)} تومان${storeName ? ` · ${storeName}` : ''}`;
+  }
+
+  const favOn = state.favorites.some((f) => f.id === item.id);
+  const favBtn = backdrop.querySelector('[data-quick-action="fav"]');
+  const favIcon = $('cardQuickFavIcon');
+  const favLabel = $('cardQuickFavLabel');
+  if (favBtn) favBtn.classList.toggle('active', favOn);
+  if (favIcon) favIcon.innerHTML = icon(favOn ? 'heartFilled' : 'heart', 19);
+  if (favLabel) favLabel.textContent = favOn ? 'ذخیره‌شده' : 'علاقه‌مندی';
+
+  const cartIcon = $('cardQuickCartIcon');
+  if (cartIcon) cartIcon.innerHTML = icon('cart', 19);
+  const shareIcon = $('cardQuickShareIcon');
+  if (shareIcon) shareIcon.innerHTML = icon('share', 19);
+  const viewIcon = $('cardQuickViewIcon');
+  if (viewIcon) viewIcon.innerHTML = icon('external', 19);
+  const viewBtn = backdrop.querySelector('[data-quick-action="view"]');
+  if (viewBtn) viewBtn.disabled = !safeBestUrl;
+
+  backdrop.classList.remove('hidden');
+  backdrop.setAttribute('aria-hidden', 'false');
+}
+
+function setupCardQuickMenu() {
+  const backdrop = $('cardQuickBackdrop');
+  if (!backdrop) return;
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeCardQuickMenu();
+  });
+  $('cardQuickCloseBtn')?.addEventListener('click', closeCardQuickMenu);
+  backdrop.querySelectorAll('[data-quick-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ctx = activeQuickCard;
+      if (!ctx) return;
+      const action = btn.dataset.quickAction;
+      if (action === 'fav') {
+        toggleFavorite(ctx.item, btn);
+        closeCardQuickMenu();
+      } else if (action === 'cart') {
+        addToCart(ctx.item, btn);
+        closeCardQuickMenu();
+      } else if (action === 'share') {
+        const shareItem = ctx.item;
+        closeCardQuickMenu();
+        openShareCardModal(shareItem);
+      } else if (action === 'view' && ctx.safeBestUrl) {
+        closeCardQuickMenu();
+        openExternal(ctx.safeBestUrl);
+      }
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) {
+      closeCardQuickMenu();
+    }
+  });
+}
+
+function setupCardLongPress(card, item, safeBestUrl) {
+  let pressTimer = null;
+  let startX = 0;
+  let startY = 0;
+  let triggered = false;
+  let suppressNextClick = false;
+
+  const cancelPress = () => {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+    card.classList.remove('is-pressing');
+  };
+
+  card.addEventListener(
+    'touchstart',
+    (e) => {
+      if (!isMobileQuickMenuViewport()) return;
+      if (e.touches.length !== 1) return;
+      if (e.target.closest('a, button, summary, details, input, select, textarea, label')) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      triggered = false;
+      suppressNextClick = false;
+      card.classList.add('is-pressing');
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        triggered = true;
+        suppressNextClick = true;
+        card.classList.remove('is-pressing');
+        try {
+          navigator.vibrate?.(18);
+        } catch {
+          /* ignore */
+        }
+        openCardQuickMenu(card, item, safeBestUrl);
+      }, 420);
+    },
+    { passive: true },
+  );
+
+  card.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!pressTimer) return;
+      const t = e.touches[0];
+      if (!t) return;
+      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) {
+        cancelPress();
+      }
+    },
+    { passive: true },
+  );
+
+  card.addEventListener('touchend', cancelPress, { passive: true });
+  card.addEventListener('touchcancel', cancelPress, { passive: true });
+  card.addEventListener('scroll', cancelPress, { passive: true });
+
+  card.addEventListener('contextmenu', (e) => {
+    if (!isMobileQuickMenuViewport()) return;
+    if (e.target.closest('a, button, summary, details, input, select, textarea, label')) return;
+    if (triggered || pressTimer) {
+      e.preventDefault();
+    }
+  });
+
+  card.addEventListener(
+    'click',
+    (e) => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true,
+  );
 }
 
 /* ---------- Pull to Refresh (Mobile) ---------- */
@@ -4058,6 +5718,14 @@ async function init() {
     if (savedPalette && THEME_PALETTES.some((p) => p.id === savedPalette) && savedPalette !== 'red') {
       document.documentElement.dataset.palette = savedPalette;
     }
+    const savedIconStyle = localStorage.getItem(ICON_STYLE_KEY);
+    if (savedIconStyle && ICON_STYLES.some((s) => s.id === savedIconStyle) && savedIconStyle !== 'outline') {
+      document.documentElement.dataset.iconStyle = savedIconStyle;
+    }
+    const savedSurfaceStyle = localStorage.getItem(SURFACE_STYLE_KEY);
+    if (savedSurfaceStyle && SURFACE_STYLES.some((s) => s.id === savedSurfaceStyle) && savedSurfaceStyle !== 'modern') {
+      document.documentElement.dataset.surfaceStyle = savedSurfaceStyle;
+    }
   } catch {
     /* ignore */
   }
@@ -4080,6 +5748,8 @@ async function init() {
   state.priceHistory = loadJson(PRICE_HISTORY_KEY, {});
   applyViewMode(loadJson(VIEW_KEY, 'grid'));
   renderAppearanceControls();
+  setupCardQuickMenu();
+  setupShareCardModal();
   updateCounts();
   renderSearchHistory();
 
@@ -4208,6 +5878,14 @@ async function init() {
   });
   $('maxDistance').addEventListener('change', syncFiltersFromInputs);
   $('realDiscountOnly').addEventListener('change', syncFiltersFromInputs);
+  $('amazingOnly')?.addEventListener('change', syncFiltersFromInputs);
+  $('amazingOnlyChip')?.addEventListener('click', () => {
+    const cb = $('amazingOnly');
+    if (cb) {
+      cb.checked = !cb.checked;
+      syncFiltersFromInputs();
+    }
+  });
   $('freeDeliveryOnly')?.addEventListener('change', syncFiltersFromInputs);
   $('freeDeliveryChip')?.addEventListener('click', () => {
     const cb = $('freeDeliveryOnly');
@@ -4216,6 +5894,7 @@ async function init() {
       syncFiltersFromInputs();
     }
   });
+  $('checkFavPricesBtn')?.addEventListener('click', checkAllFavoritesPrices);
   $('clearFilters').addEventListener('click', clearFilters);
   syncFiltersFromInputs();
 
@@ -4224,6 +5903,19 @@ async function init() {
   $('addressInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') submitAddress();
   });
+  $('addressNameInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('addressInput')?.focus();
+  });
+  document.querySelectorAll('[data-addr-name-preset]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const inp = $('addressNameInput');
+      if (inp) {
+        inp.value = chip.dataset.addrNamePreset || '';
+        inp.focus();
+      }
+    });
+  });
+  $('compareCartAddressesBtn')?.addEventListener('click', compareCartAcrossAddresses);
   $('searchAll').addEventListener('change', toggleSearchAll);
   $('locationBtn').addEventListener('click', useMyLocation);
   $('mapPickBtn').addEventListener('click', openMapPicker);

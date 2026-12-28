@@ -13,8 +13,11 @@ function normalizeBackupState(raw, current = {}) {
     const lat = Number(a.lat);
     const lon = Number(a.lon);
     const label = String(a.label || '').trim().slice(0, 100);
+    const name = String(a.name || '').trim().slice(0, 40);
     if (!label || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-    return { id: String(a.id || randomUUID()).slice(0, 80), label, lat, lon };
+    const entry = { id: String(a.id || randomUUID()).slice(0, 80), label, lat, lon };
+    if (name) entry.name = name;
+    return entry;
   };
   let addresses = Array.isArray(src.addresses) ? src.addresses.map(cleanAddr).filter(Boolean).slice(0, 20) : [];
   const active = cleanAddr(src.address) || addresses[0];
@@ -23,7 +26,7 @@ function normalizeBackupState(raw, current = {}) {
   if (active) {
     const id = active.id;
     const stored = addresses.find((a) => a.id === id) || addresses.find((a) => a.label === active.label && a.lat === active.lat && a.lon === active.lon);
-    if (stored) Object.assign(stored, { label: active.label, lat: active.lat, lon: active.lon });
+    if (stored) Object.assign(stored, { label: active.label, lat: active.lat, lon: active.lon, ...(active.name ? { name: active.name } : {}) });
     else addresses.push(active);
   }
   const activeStored = active ? addresses.find((a) => a.id === active.id) || addresses.find((a) => a.label === active.label && a.lat === active.lat && a.lon === active.lon) || addresses[0] : addresses[0];
@@ -66,7 +69,7 @@ function parseLocsParam(url) {
 }
 import { HttpError, rawFetch } from './lib/http.js';
 import { geocodeAddress, reverseGeocode } from './lib/geocode.js';
-import { groupOffers, sortGroups, dedupeOffers, filterMatchingOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
+import { groupOffers, sortGroups, dedupeOffers, mergeFlatProvinceOffers, markBestValues, normalizeText, tokenize } from './lib/aggregate.js';
 import * as jet from './lib/sites/jet.js';
 import * as okala from './lib/sites/okala.js';
 import * as snapp from './lib/sites/snapp.js';
@@ -100,7 +103,8 @@ const NATIONWIDE_SITES = new Set(['basalam', 'digikala']);
 // Product categories with cohesive Material-style SVG icon identifiers.
 const CATEGORIES = [
   { id: 'dairy', title: 'لبنیات', icon: 'dairy', query: 'لبنیات' },
-  { id: 'protein', title: 'گوشت و پروتئین', icon: 'protein', query: 'گوشت', business: 'meat_shop' },
+  { id: 'protein', title: 'پروتئینی و گوشتی', icon: 'protein', query: 'گوشت پروتئین', business: 'meat_shop' },
+  { id: 'poultry_fish', title: 'مرغ و ماهی', icon: 'fish', query: 'مرغ ماهی' },
   { id: 'fruit', title: 'میوه و سبزیجات', icon: 'fruit', query: 'میوه', business: 'produce' },
   { id: 'drinks', title: 'نوشیدنی‌ها', icon: 'drinks', query: 'نوشیدنی' },
   { id: 'snacks', title: 'تنقلات', icon: 'snacks', query: 'تنقلات' },
@@ -332,7 +336,10 @@ function saveAddress(address) {
       a.label === address.label && Math.abs(aLat - bLat) <= 0.01 && Math.abs(aLon - bLon) <= 0.01;
     return sameCoords || nearSameLabel;
   });
-  const entry = same ? { ...same, ...address } : { id: randomUUID(), ...address };
+  const entry = same
+    ? { ...same, ...address, name: address.name || same.name || '' }
+    : { id: randomUUID(), ...address };
+  if (!entry.name) delete entry.name;
   const idx = list.findIndex((a) => a.id === entry.id);
   if (idx >= 0) list[idx] = entry;
   else list.push(entry);
@@ -350,6 +357,7 @@ async function handleApi(req, res, url) {
 
   if (route === 'POST /api/address') {
     const body = await readBody(req);
+    const name = String(body.name || '').trim().slice(0, 40);
     let address;
     if (body.lat !== undefined && body.lon !== undefined) {
       const lat = Number(body.lat);
@@ -371,6 +379,7 @@ async function handleApi(req, res, url) {
       const found = await geocodeAddress(body.query);
       address = { label: found.label, lat: found.lat, lon: found.lon };
     }
+    if (name) address.name = name;
     return sendJson(res, 200, saveAddress(address));
   }
 
@@ -406,12 +415,19 @@ async function handleApi(req, res, url) {
   if (route === 'POST /api/addresses/rename') {
     const body = await readBody(req);
     const id = String(body.id || '');
-    const label = String(body.label || '').trim().slice(0, 80);
-    if (!label) throw new HttpError('نام آدرس را وارد کنید', 400);
+    const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
+    const name = hasName ? String(body.name || '').trim().slice(0, 40) : undefined;
+    const label = body.label !== undefined ? String(body.label || '').trim().slice(0, 80) : undefined;
+    if (label !== undefined && !label && !hasName) throw new HttpError('نام یا نشانی آدرس را وارد کنید', 400);
     const s = getState();
     const idx = s.addresses.findIndex((a) => a.id === id);
     if (idx < 0) throw new HttpError('آدرس پیدا نشد', 404);
-    const updated = { ...s.addresses[idx], label };
+    const updated = { ...s.addresses[idx] };
+    if (label) updated.label = label;
+    if (hasName) {
+      if (name) updated.name = name;
+      else delete updated.name;
+    }
     const list = [...s.addresses];
     list[idx] = updated;
     const address = s.address.id === id ? updated : s.address;
@@ -563,22 +579,20 @@ async function handleApi(req, res, url) {
     const key = `search:${q}:${province}:${JSON.stringify(locs)}:${sort}:${siteKeys.join(',')}:p${page}${flat ? ':flat' : ''}`;
     const cached = fresh ? null : cacheGet(key);
     if (cached) return sendJson(res, 200, cached);
-    const { offers, errors, notes, hasMore } = await collectFromSites(siteKeys, 'search', q, locs, page);
+    const [searchRes, amazingRes] = await Promise.all([
+      collectFromSites(siteKeys, 'search', q, locs, page),
+      flat ? collectFromSites(siteKeys, 'amazing', '', locs, 1) : Promise.resolve(null),
+    ]);
+    const { offers, errors, notes, hasMore } = searchRes;
     const title = province
       ? `ارزان‌ترین‌های استان ${province} برای «${q}»`
       : `نتیجه جستجو برای «${q}»`;
     const data = buildResponse({ title, mode: 'search', offers, sort, errors, notes, locs, page, hasMore });
     if (flat) {
-      const byProduct = new Map();
-      for (const o of filterMatchingOffers(offers, q)) {
-        const key = `${o.site}:${o.shop}:${o.id}`;
-        const prev = byProduct.get(key);
-        if (!prev || o.final < prev.final) byProduct.set(key, o);
-      }
-      data.rawCount = offers.length;
-      data.offers = [...byProduct.values()]
-        .sort((a, b) => a.final - b.final || (b.discountPct || 0) - (a.discountPct || 0))
-        .slice(0, 80);
+      const merged = mergeFlatProvinceOffers(offers, amazingRes?.offers || [], q);
+      data.rawCount = merged.rawCount;
+      data.amazingCount = merged.amazingCount;
+      data.offers = merged.offers;
     }
     cacheSet(key, data);
     return sendJson(res, 200, data);
@@ -700,7 +714,7 @@ async function handleApi(req, res, url) {
       const ghRes = await rawFetch('https://api.github.com/repos/aminsg/takhfifyab/releases/latest', {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'takhfif-yab/3.0',
+          'User-Agent': 'takhfif-yab/3.1',
         },
         signal: controller.signal,
       });
@@ -812,7 +826,7 @@ async function handleApi(req, res, url) {
     const timer = setTimeout(() => controller.abort(), 8_000);
     try {
       const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
-        headers: { 'User-Agent': 'takhfif-yab/3.0 (amin.aghazadeh0098@gmail.com)' },
+        headers: { 'User-Agent': 'takhfif-yab/3.1 (amin.aghazadeh0098@gmail.com)' },
         signal: controller.signal,
       });
       if (!offRes.ok) {
@@ -834,6 +848,70 @@ async function handleApi(req, res, url) {
       });
     } catch {
       return sendJson(res, 200, { found: false, barcode: code, query: code });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (route === 'GET /api/image-proxy') {
+    const rawUrl = String(url.searchParams.get('url') || '').trim();
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new HttpError('آدرس تصویر نامعتبر است', 400);
+    }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || (parsed.port && parsed.port !== '443')) {
+      throw new HttpError('آدرس تصویر مجاز نیست', 400);
+    }
+    const allowedSuffixes = [
+      '.snapp.express',
+      '.snapp.market',
+      '.snappmarket.com',
+      '.snappfood.ir',
+      '.snapp.ir',
+      '.digikala.com',
+      '.dkstatics.com',
+      '.okala.com',
+      '.okala.ir',
+      '.basalam.com',
+      '.bsstatic.ir',
+      '.openfoodfacts.org',
+    ];
+    const host = parsed.hostname.toLowerCase();
+    if (!allowedSuffixes.some((s) => host === s.slice(1) || host.endsWith(s))) {
+      throw new HttpError('دامنه تصویر مجاز نیست', 403);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6_000);
+    try {
+      const imgRes = await rawFetch(parsed.toString(), {
+        redirect: 'error',
+        headers: { Accept: 'image/*' },
+        signal: controller.signal,
+      });
+      if (!imgRes.ok) {
+        throw new HttpError('دریافت تصویر ناموفق بود', 502);
+      }
+      const ctype = String(imgRes.headers.get('content-type') || '').toLowerCase();
+      if (!ctype.startsWith('image/')) {
+        throw new HttpError('پاسخ سرور تصویر نیست', 415);
+      }
+      const buf = Buffer.from(await imgRes.arrayBuffer());
+      if (!buf.length || buf.length > 2_500_000) {
+        throw new HttpError('حجم تصویر مجاز نیست', 413);
+      }
+      res.writeHead(200, {
+        'Content-Type': ctype.split(';')[0],
+        'Content-Length': buf.length,
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(buf);
+      return;
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError('خطا در دریافت تصویر', 502);
     } finally {
       clearTimeout(timer);
     }

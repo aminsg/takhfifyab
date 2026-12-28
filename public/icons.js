@@ -63,7 +63,8 @@ const PATHS = {
   // Product Categories
   all: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
   dairy: '<path d="M8 3h8l1 4v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7l1-4Z"/><path d="M7 10h10"/><path d="M9 3v4"/><path d="M15 3v4"/>',
-  protein: '<path d="M14.5 4.5a5.5 5.5 0 0 1 4.3 8.9c-2 2.5-6.1 4.6-9.8 5.6a3 3 0 0 1-3.8-3.8c1-3.7 3.1-7.8 5.6-9.8a5.5 5.5 0 0 1 3.7-.9Z"/><path d="M6.2 17.8 4 20"/><circle cx="3.8" cy="20.2" r="1.4"/>',
+  protein: '<path d="M5 11.5C5 7.4 8.7 4 13.5 4c3.6 0 6.5 2.1 6.5 5 0 1.9-1.2 3.2-2.7 3.8-1.4.6-2.3 1.4-2.8 2.8-.8 2.4-2.6 4.4-5.2 4.4C6.8 20 5 17.8 5 14.8Z"/><circle cx="13.5" cy="9" r="1.8"/><path d="M8.5 14.5c1.2-.8 2.8-.8 4 0"/>',
+  fish: '<path d="M3.5 12c2.8-4 7.1-6 11.5-5 1.8.4 3.5 1.4 5.5 5-2 3.6-3.7 4.6-5.5 5-4.4 1-8.7-1-11.5-5Z"/><path d="M3.5 12 1.8 9v6l1.7-3Z"/><circle cx="16" cy="11.2" r="0.9" fill="currentColor" stroke="none"/><path d="M11 8.4c-.7 2.2-.7 5 0 7.2"/>',
   fruit: '<path d="M12 6c0-2 1.2-3.5 3.5-3.5"/><path d="M12 7c-3-1.5-7 0-7 5 0 5 3.5 9.5 7 9.5s7-4.5 7-9.5c0-5-4-6.5-7-5Z"/>',
   drinks: '<path d="M7 8h10l-1.2 11.2a2 2 0 0 1-2 1.8h-3.6a2 2 0 0 1-2-1.8L7 8Z"/><path d="M6 8h12"/><path d="m14 3-1.5 5"/><path d="M8 13h8"/>',
   snacks: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M15 4v16"/><path d="M5 10h14"/><path d="M5 14h14"/>',
