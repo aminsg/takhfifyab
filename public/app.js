@@ -4745,10 +4745,10 @@ function renderCard(group) {
 
   const kicker = document.createElement('div');
   kicker.className = 'card-kicker';
-  const parts = [`<span class="store-label">${escapeHtml(SITE_NAMES[best.site] || best.site)}</span>`];
-  if (best.shop) parts.push(`<span>${escapeHtml(best.shop)}</span>`);
-  if (group.shopCount > 1) parts.push(`<span>${faNum(group.shopCount)} پیشنهاد</span>`);
-  kicker.innerHTML = parts.join('<span aria-hidden="true">·</span>');
+  const kParts = [`<span class="store-label">${escapeHtml(SITE_NAMES[best.site] || best.site)}</span>`];
+  if (best.shop) kParts.push(`<span class="kicker-sep" aria-hidden="true">·</span><span class="kicker-shop" title="${escapeHtml(best.shop)}">${escapeHtml(best.shop)}</span>`);
+  if (group.shopCount > 1) kParts.push(`<span class="kicker-sep" aria-hidden="true">·</span><span class="kicker-count">${faNum(group.shopCount)} پیشنهاد</span>`);
+  kicker.innerHTML = kParts.join('');
   body.appendChild(kicker);
 
   const title = document.createElement('h3');
@@ -4760,23 +4760,26 @@ function renderCard(group) {
   }
   body.appendChild(title);
 
+  const metaStack = document.createElement('div');
+  metaStack.className = 'card-meta-stack';
+
   if (state.multiAddress && best.addressLabel) {
     const addr = document.createElement('div');
     addr.className = 'card-meta-line';
     addr.innerHTML = `${icon('pin', 13)}<span>${escapeHtml(best.addressLabel)}</span>`;
-    body.appendChild(addr);
+    metaStack.appendChild(addr);
   }
 
-  if (best.deliveryFee !== null && best.deliveryFee !== undefined || best.deliveryTime || best.deliveryTimeText) {
+  if ((best.deliveryFee !== null && best.deliveryFee !== undefined) || best.deliveryTime || best.deliveryTimeText) {
     const del = document.createElement('div');
     del.className = 'card-delivery';
     const dParts = [];
-    if (best.deliveryFee === 0) dParts.push(`<span class="free">${icon('truck', 14)} ارسال رایگان</span>`);
-    else if (best.deliveryFee > 0) dParts.push(`<span>${icon('truck', 14)} ارسال ${fmt(best.deliveryFee)} تومان</span>`);
-    if (best.deliveryTimeText) dParts.push(`<span>${icon('clock', 14)} ${escapeHtml(best.deliveryTimeText)}</span>`);
-    else if (best.deliveryTime) dParts.push(`<span>${icon('clock', 14)} حدود ${faNum(best.deliveryTime)} دقیقه</span>`);
-    del.innerHTML = dParts.join(' · ');
-    body.appendChild(del);
+    if (best.deliveryFee === 0) dParts.push(`<span class="free">${icon('truck', 13)} ارسال رایگان</span>`);
+    else if (best.deliveryFee > 0) dParts.push(`<span>${icon('truck', 13)} ارسال ${fmt(best.deliveryFee)} تومان</span>`);
+    if (best.deliveryTimeText) dParts.push(`<span>${icon('clock', 13)} ${escapeHtml(best.deliveryTimeText)}</span>`);
+    else if (best.deliveryTime) dParts.push(`<span>${icon('clock', 13)} حدود ${faNum(best.deliveryTime)} دقیقه</span>`);
+    del.innerHTML = dParts.join('<span class="del-sep" aria-hidden="true">·</span>');
+    metaStack.appendChild(del);
   }
 
   // Automatic unit price line
@@ -4784,7 +4787,7 @@ function renderCard(group) {
     const up = document.createElement('div');
     up.className = 'unit-price-line';
     up.innerHTML = `${icon('scale', 13)}<span>${escapeHtml(group.unitPrice.label)}: ${fmt(group.unitPrice.pricePerUnit)} تومان</span>`;
-    body.appendChild(up);
+    metaStack.appendChild(up);
   }
 
   // Local price history drop indicator
@@ -4793,62 +4796,68 @@ function renderCard(group) {
     const dropEl = document.createElement('div');
     dropEl.className = 'price-drop-note';
     dropEl.innerHTML = `${icon('trendDown', 13)}<span>${fmt(drop)} تومان ارزان‌تر از قبل</span>`;
-    body.appendChild(dropEl);
+    metaStack.appendChild(dropEl);
   }
+
+  body.appendChild(metaStack);
+
+  const bottom = document.createElement('div');
+  bottom.className = 'card-bottom';
 
   const priceBlock = document.createElement('div');
   priceBlock.className = 'price-block';
   priceBlock.innerHTML = `
     <span class="price-final">${fmt(best.final)} <small>تومان</small></span>
-    ${
-      best.old || best.saving
-        ? `<div class="price-sub">
-            ${best.old ? `<span class="price-old">${fmt(best.old)}</span>` : ''}
-            ${best.saving ? `<span class="price-saving">${fmt(best.saving)} تومان سود</span>` : ''}
-          </div>`
-        : ''
-    }
+    <div class="price-sub">
+      ${best.old ? `<span class="price-old">${fmt(best.old)}</span>` : ''}
+      ${best.saving ? `<span class="price-saving">${fmt(best.saving)} تومان سود</span>` : ''}
+    </div>
   `;
-  body.appendChild(priceBlock);
+  bottom.appendChild(priceBlock);
 
   if (state.sort === 'total_cost' && best.deliveryFee !== null && best.deliveryFee !== undefined && Number.isFinite(Number(best.deliveryFee))) {
     const tc = document.createElement('div');
     tc.className = 'card-total-cost';
     const sum = Number(best.final || 0) + Number(best.deliveryFee || 0);
     tc.textContent = best.deliveryFee === 0 ? `هزینه کل (ارسال رایگان): ${fmt(sum)} تومان` : `هزینه کل با ارسال: ${fmt(sum)} تومان`;
-    body.appendChild(tc);
-  }
-
-  // Per-product province-wide search to find the cheapest store across the province
-  const provInfo = currentProvinceInfo();
-  if (provInfo.province) {
-    const provBtn = document.createElement('button');
-    provBtn.type = 'button';
-    provBtn.className = 'province-search-btn';
-    provBtn.innerHTML = `${icon('map', 13)}<span>ارزان‌ترین در استان ${escapeHtml(provInfo.province)}</span>`;
-    provBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      startProvinceSearch(group.title);
-    });
-    body.appendChild(provBtn);
+    bottom.appendChild(tc);
   }
 
   const item = itemFromGroup(group);
 
-  // Quick multi-address comparison when user has 2+ saved addresses
-  if ((state.app?.addresses || []).length >= 2) {
-    const cmpBtn = document.createElement('button');
-    cmpBtn.type = 'button';
-    cmpBtn.className = 'compare-addr-btn';
-    cmpBtn.innerHTML = `${icon('pin', 13)}<span>مقایسه در ${faNum(state.app.addresses.length)} آدرس</span>`;
-    cmpBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      compareProductAcrossAddresses(item);
-    });
-    body.appendChild(cmpBtn);
+  // Per-product secondary action buttons
+  const provInfo = currentProvinceInfo();
+  const hasCompareAddr = (state.app?.addresses || []).length >= 2;
+  if (provInfo.province || hasCompareAddr) {
+    const auxActions = document.createElement('div');
+    auxActions.className = 'card-aux-actions';
+    if (provInfo.province) {
+      const provBtn = document.createElement('button');
+      provBtn.type = 'button';
+      provBtn.className = 'province-search-btn';
+      provBtn.innerHTML = `${icon('map', 13)}<span>ارزان‌ترین در استان ${escapeHtml(provInfo.province)}</span>`;
+      provBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startProvinceSearch(group.title);
+      });
+      auxActions.appendChild(provBtn);
+    }
+    if (hasCompareAddr) {
+      const cmpBtn = document.createElement('button');
+      cmpBtn.type = 'button';
+      cmpBtn.className = 'compare-addr-btn';
+      cmpBtn.innerHTML = `${icon('pin', 13)}<span>مقایسه در ${faNum(state.app.addresses.length)} آدرس</span>`;
+      cmpBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        compareProductAcrossAddresses(item);
+      });
+      auxActions.appendChild(cmpBtn);
+    }
+    bottom.appendChild(auxActions);
   }
+
   const footer = document.createElement('div');
   footer.className = 'card-footer';
 
@@ -4900,16 +4909,16 @@ function renderCard(group) {
 
   actions.append(favBtn, cartBtn, shareBtn);
   footer.append(link, actions);
-  body.appendChild(footer);
+  bottom.appendChild(footer);
 
-  // Collapsed comparison disclosure by default for clean, scannable cards
+  // Uniform comparison disclosure slot so sibling cards align horizontally
   if (group.offers.length > 1) {
     const details = document.createElement('details');
     details.className = 'others';
     details.open = false;
     const cheapPrice = group.cheapest?.final ? ` · از ${fmt(group.cheapest.final)} تومان` : '';
     const summary = document.createElement('summary');
-    summary.innerHTML = `<span>مقایسه ${faNum(group.offers.length)} پیشنهاد از ${faNum(group.sites.length)} سایت${cheapPrice}</span><span class="chev-disclosure">${icon('chevronDown', 15)}</span>`;
+    summary.innerHTML = `<span class="others-summary-text">مقایسه ${faNum(group.offers.length)} پیشنهاد${group.sites.length > 1 ? ` (${faNum(group.sites.length)} سایت)` : ''}${cheapPrice}</span><span class="chev-disclosure">${icon('chevronDown', 15)}</span>`;
     details.appendChild(summary);
 
     for (const o of group.offers) {
@@ -4944,9 +4953,15 @@ function renderCard(group) {
       row.appendChild(a);
       details.appendChild(row);
     }
-    body.appendChild(details);
+    bottom.appendChild(details);
+  } else {
+    const single = document.createElement('div');
+    single.className = 'others others-single';
+    single.innerHTML = '<span class="others-summary-text">تک‌فروشگاه</span>';
+    bottom.appendChild(single);
   }
 
+  body.appendChild(bottom);
   card.appendChild(body);
   setupCardLongPress(card, item, safeBestUrl);
   return card;
