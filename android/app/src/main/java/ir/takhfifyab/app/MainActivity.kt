@@ -125,8 +125,6 @@ class MainActivity : AppCompatActivity() {
             when (res) {
                 PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
                     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 else -> false
             }
         }
@@ -137,7 +135,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Handles <input type="file"> inside the WebView (backup JSON and barcode photo).
+    // Handles <input type="file"> inside the WebView (backup JSON).
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -330,11 +328,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
-                // Allow only local microphone (voice search) or camera (barcode scanner)
+                // Allow only local microphone (voice search)
                 if (request == null || request.resources.isEmpty()) return
                 val allowed = request.resources.filter {
-                    it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                    it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
                 }
                 if (allowed.isEmpty()) {
                     request.deny()
@@ -345,11 +342,6 @@ class MainActivity : AppCompatActivity() {
                     ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
                 ) {
                     needed.add(Manifest.permission.RECORD_AUDIO)
-                }
-                if (allowed.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
-                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    needed.add(Manifest.permission.CAMERA)
                 }
                 if (needed.isEmpty()) {
                     request.grant(allowed.toTypedArray())
@@ -398,13 +390,72 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun storePackagesForHost(host: String): List<String> {
+        val h = host.lowercase()
+        return when {
+            h.contains("digikalajet") || h.contains("jet.digikala") -> listOf("ir.digikalajet.app", "com.digikalajet", "com.digikala")
+            h.contains("digikala") -> listOf("com.digikala")
+            h.contains("okala") -> listOf("com.okala.app", "ir.okala.app", "ir.okala.android")
+            h.contains("snapp.market") || h.contains("snappmarket") || h.contains("snapp.express") -> listOf("com.snappmarket", "ir.snappmarket", "com.snapp.market")
+            h.contains("snappfood") -> listOf("com.zoodfood.android", "ir.snappfood")
+            h.contains("basalam") -> listOf("com.basalam.app")
+            else -> emptyList()
+        }
+    }
+
     private fun openExternal(url: String) {
         if (!url.startsWith("https://") && !url.startsWith("http://") && !url.startsWith("mailto:")) return
+        val uri = Uri.parse(url)
+        if (url.startsWith("mailto:")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            } catch (_: ActivityNotFoundException) {
+                /* ignore */
+            }
+            return
+        }
+
+        val host = uri.host.orEmpty()
+        val knownPackages = storePackagesForHost(host)
+
+        // 1) Try launching directly in a verified native store app (Android 11+ non-browser flag)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            try {
+                val nativeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                }
+                startActivity(nativeIntent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Fall through to explicit package check and browser fallback
+            } catch (_: Throwable) {
+                // Continue to package check
+            }
+        }
+
+        // 2) Try explicit installed store packages that can handle this exact product URL
+        for (pkg in knownPackages) {
+            try {
+                val pkgIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (pkgIntent.resolveActivity(packageManager) != null) {
+                    startActivity(pkgIntent)
+                    return
+                }
+            } catch (_: Throwable) {
+                // Try next candidate
+            }
+        }
+
+        // 3) Graceful fallback: open in the user's browser
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            startActivity(intent)
+            startActivity(browserIntent)
         } catch (_: ActivityNotFoundException) {
             /* ignore */
         }
@@ -473,9 +524,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.3.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.4.0"
             } catch (_: Throwable) {
-                "3.3.0"
+                "3.4.0"
             }
         }
 
@@ -490,7 +541,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                3030001
+                3040001
             }
         }
 
@@ -531,7 +582,7 @@ class MainActivity : AppCompatActivity() {
 
                     val request = Request.Builder()
                         .url(target)
-                        .header("User-Agent", "takhfif-yab/3.1")
+                        .header("User-Agent", "takhfif-yab/3.4")
                         .build()
                     httpClient.newCall(request).execute().use { resp ->
                         if (!resp.isSuccessful) throw IOException("پاسخ نامعتبر از سرور (HTTP ${resp.code})")

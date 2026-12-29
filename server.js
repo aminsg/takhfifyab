@@ -294,7 +294,7 @@ async function collectFromSites(siteKeys, mode, query, locs, page = 1, extra = {
 }
 
 function buildResponse({ title, mode, offers, sort, errors, notes, locs, page = 1, hasMore = false }) {
-  const groups = markBestValues(sortGroups(groupOffers(offers), sort));
+  const groups = sortGroups(markBestValues(groupOffers(offers)), sort);
   return {
     title,
     mode,
@@ -850,42 +850,6 @@ async function handleApi(req, res, url) {
     });
   }
 
-  if (route === 'GET /api/barcode') {
-    const code = String(url.searchParams.get('code') || '').replace(/[^\d]/g, '');
-    if (code.length < 8 || code.length > 14) {
-      throw new HttpError('بارکد معتبر نیست (باید بین ۸ تا ۱۴ رقم باشد)', 400);
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8_000);
-    try {
-      const offRes = await rawFetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_fa,generic_name,generic_name_fa,brands,image_small_url`, {
-        headers: { 'User-Agent': 'takhfif-yab/3.1 (amin.aghazadeh0098@gmail.com)' },
-        signal: controller.signal,
-      });
-      if (!offRes.ok) {
-        return sendJson(res, 200, { found: false, barcode: code, query: code });
-      }
-      const data = await offRes.json();
-      const p = data?.status === 1 ? data.product : null;
-      if (!p) return sendJson(res, 200, { found: false, barcode: code, query: code });
-      const name = String(p.product_name_fa || p.product_name || p.generic_name_fa || p.generic_name || '').trim();
-      const brand = String(p.brands || '').split(',')[0].trim();
-      const query = [name, brand].filter(Boolean).join(' ').trim() || code;
-      return sendJson(res, 200, {
-        found: !!name,
-        barcode: code,
-        name,
-        brand,
-        query,
-        image: typeof p.image_small_url === 'string' && /^https:\/\//i.test(p.image_small_url) ? p.image_small_url : '',
-      });
-    } catch {
-      return sendJson(res, 200, { found: false, barcode: code, query: code });
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
   if (route === 'GET /api/image-proxy') {
     const rawUrl = String(url.searchParams.get('url') || '').trim();
     let parsed;
@@ -909,7 +873,6 @@ async function handleApi(req, res, url) {
       '.okala.ir',
       '.basalam.com',
       '.bsstatic.ir',
-      '.openfoodfacts.org',
     ];
     const host = parsed.hostname.toLowerCase();
     if (!allowedSuffixes.some((s) => host === s.slice(1) || host.endsWith(s))) {

@@ -56,6 +56,10 @@
         </button>
 
         <div class="appbar-actions">
+          <button id="partyCalcBtn" class="appbar-party-btn" type="button" aria-label="ماشین‌حساب دورهمی و مهمانی" title="ماشین‌حساب دورهمی و مهمانی">
+            <span class="icon-slot" data-icon="party"></span>
+            <span class="appbar-party-label">دورهمی</span>
+          </button>
           <button id="favBtn" class="icon-action desktop-only" type="button" aria-label="علاقه‌مندی‌ها" title="علاقه‌مندی‌ها">
             <span class="icon-slot" data-icon="heart"></span>
             <span id="favCount" class="action-badge">۰</span>
@@ -86,7 +90,7 @@
           <img src="./icon.svg" alt="" width="36" height="36" />
           <div>
             <strong>تخفیف‌یاب</strong>
-            <small id="sidebarVersion">نسخه ۳.۳.۰</small>
+            <small id="sidebarVersion">نسخه ۳.۴.۰</small>
           </div>
         </div>
         <button id="sidebarCloseBtn" class="modal-close" type="button" aria-label="بستن منو">
@@ -110,6 +114,9 @@
         </button>
         <button type="button" class="sidebar-link" data-sidebar-action="stores">
           <span class="icon-slot" data-icon="store"></span><span>فروشگاه‌های اطراف</span>
+        </button>
+        <button type="button" class="sidebar-link" data-sidebar-action="party">
+          <span class="icon-slot" data-icon="party"></span><span>ماشین‌حساب دورهمی</span>
         </button>
         <button type="button" class="sidebar-link" data-sidebar-action="search">
           <span class="icon-slot" data-icon="search"></span><span>جستجوی کالا</span>
@@ -169,9 +176,6 @@
             </button>
             <div id="suggestList" class="suggest-list hidden" role="listbox"></div>
           </div>
-          <button id="scanBarcodeBtn" class="btn-icon-square" type="button" aria-label="اسکن بارکد با دوربین" title="اسکن بارکد">
-            <span class="icon-slot" data-icon="barcode"></span>
-          </button>
           <button id="voiceBtn" class="btn-icon-square" type="button" aria-label="جستجوی صوتی" title="جستجوی صوتی">
             <span class="icon-slot" data-icon="mic"></span>
           </button>
@@ -189,6 +193,14 @@
         <div class="toolbar-primary">
           <div class="sort-rail" id="sortChips" role="tablist" aria-label="مرتب‌سازی"></div>
           <div class="toolbar-controls">
+            <button id="filterOpenBtn" class="control-btn" type="button">
+              <span class="icon-slot" data-icon="filter"></span>
+              <span>فیلترها</span>
+              <span id="filterActiveCount" class="inline-count hidden">۰</span>
+            </button>
+            <button id="viewToggleBtn" class="control-btn icon-only" type="button" aria-label="تغییر حالت نمایش کارت‌ها" title="تغییر حالت نمایش">
+              <span class="icon-slot" id="viewToggleIcon" data-icon="list"></span>
+            </button>
             <button id="amazingOnlyChip" class="control-btn" type="button" aria-pressed="false">
               <span class="icon-slot" data-icon="bolt"></span>
               <span>فقط شگفت‌انگیز</span>
@@ -200,14 +212,6 @@
             <button id="kalabargChip" class="control-btn" type="button" aria-pressed="false">
               <span class="icon-slot" data-icon="tag"></span>
               <span>کالابرگی اکالا</span>
-            </button>
-            <button id="filterOpenBtn" class="control-btn" type="button">
-              <span class="icon-slot" data-icon="filter"></span>
-              <span>فیلترها</span>
-              <span id="filterActiveCount" class="inline-count hidden">۰</span>
-            </button>
-            <button id="viewToggleBtn" class="control-btn icon-only" type="button" aria-label="تغییر حالت نمایش کارت‌ها" title="تغییر حالت نمایش">
-              <span class="icon-slot" id="viewToggleIcon" data-icon="list"></span>
             </button>
             <button id="shareBtn" class="control-btn icon-only" type="button" aria-label="اشتراک‌گذاری لینک" title="اشتراک‌گذاری">
               <span class="icon-slot" data-icon="share"></span>
@@ -264,6 +268,21 @@
       <div class="feed-meta-row" id="metaRow" hidden>
         <span id="meta" class="meta"></span>
         <span id="cacheStatusChip" class="cache-chip" hidden></span>
+      </div>
+
+      <div id="groupModeBar" class="group-mode-bar hidden" aria-label="نحوه دسته‌بندی کالاها">
+        <div class="group-mode-tabs" role="tablist" aria-label="حالت گروه‌بندی">
+          <button type="button" class="group-mode-btn active" data-group-mode="none" role="tab" aria-selected="true">عادی</button>
+          <button type="button" class="group-mode-btn" data-group-mode="smart" role="tab" aria-selected="false">
+            <span class="icon-slot" data-icon="sparkles"></span>
+            <span>دسته‌بندی هوشمند</span>
+          </button>
+          <button type="button" class="group-mode-btn" data-group-mode="shop" role="tab" aria-selected="false">
+            <span class="icon-slot" data-icon="store"></span>
+            <span>بر اساس فروشگاه</span>
+          </button>
+        </div>
+        <div id="groupQuickChips" class="group-quick-chips hidden" aria-label="پرش سریع به دسته"></div>
       </div>
 
       <section id="results" class="results" aria-live="polite"></section>
@@ -323,6 +342,14 @@
           </div>
 
           <div class="field-block">
+            <div class="field-label-row">
+              <label for="minDoubleProfit">حداقل امتیاز دبل سود</label>
+              <b id="minDoubleProfitValue">همه</b>
+            </div>
+            <input id="minDoubleProfit" class="range" type="range" min="0" max="90" step="5" value="0" />
+          </div>
+
+          <div class="field-block">
             <span class="field-label">محدوده قیمت (تومان)</span>
             <div class="dual-inputs">
               <input id="minPrice" type="text" inputmode="numeric" placeholder="حداقل قیمت" autocomplete="off" />
@@ -363,6 +390,27 @@
               <small>حذف تخفیف‌های صوری که از میانه قیمت بازار گران‌ترند</small>
             </span>
             <input id="realDiscountOnly" type="checkbox" />
+          </label>
+          <label class="switch-row">
+            <span>
+              <strong>دارای کوپن یا تخفیف پیک</strong>
+              <small>نمایش کالاهایی که کد تخفیف فروشگاه یا تخفیف هزینه ارسال دارند</small>
+            </span>
+            <input id="hasCouponOrDelDiscountOnly" type="checkbox" />
+          </label>
+          <label class="switch-row">
+            <span>
+              <strong>فقط کالاهای رو به اتمام</strong>
+              <small>موجودی ۱۰ عدد یا کمتر (فرصت خرید سریع)</small>
+            </span>
+            <input id="lowStockOnly" type="checkbox" />
+          </label>
+          <label class="switch-row">
+            <span>
+              <strong>دارای قیمت واحد مشخص</strong>
+              <small>کالاهایی که وزن یا حجم دارند و قیمت هر کیلو/لیتر محاسبه شده</small>
+            </span>
+            <input id="hasUnitPriceOnly" type="checkbox" />
           </label>
         </div>
         <div class="sheet-footer">
@@ -572,7 +620,7 @@
                 <div>
                   <div class="about-title-row">
                     <strong>تخفیف‌یاب</strong>
-                    <span class="about-version" id="aboutVersion">نسخه ۳.۳.۰</span>
+                    <span class="about-version" id="aboutVersion">نسخه ۳.۴.۰</span>
                   </div>
                   <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
                 </div>
@@ -592,27 +640,27 @@
               <div class="about-notes">
                 <div class="about-notes-title">
                   <span class="icon-slot" data-icon="info"></span>
-                  <span>تغییرات نسخه ۳.۳.۰</span>
+                  <span>تغییرات نسخه ۳.۴.۰</span>
                 </div>
                 <p class="about-notes-lead">
-                  نسخه ۳.۳.۰ تمامی قابلیت‌ها و داده‌های مخفی API هر ۶ فروشگاه را آزاد و در تجربه خرید یکپارچه کرده است:
+                  نسخه ۳.۴.۰ تجربه مقایسه و خرید هوشمند را با دسته‌بندی خودکار، فیلترهای دقیق‌تر، ماشین‌حساب پیشرفته دورهمی و باز کردن مستقیم اپلیکیشن فروشگاه‌ها کامل‌تر می‌کند:
                 </p>
                 <div class="about-notes-group">
-                  <strong>جدید در نسخه ۳.۳.۰</strong>
+                  <strong>جدید در نسخه ۳.۴.۰</strong>
                   <ul class="about-notes-list">
-                    <li>محاسبه هزینه واقعی سبد خرید با احتساب هزینه سرویس و بسته‌بندی (به‌ویژه در اکالا) همراه با نمایش شفاف ریز هزینه‌ها و کوپن‌های فعال هر فروشگاه.</li>
-                    <li>فیلتر سریع «کالابرگی اکالا» و نوار بخش‌های تخفیف توفانی باسلام (غذا، نوشیدنی، شیرینی و تنقلات، ادویه و چاشنی).</li>
-                    <li>نشانگرهای هوشمند روی کارت کالا: هشدار موجودی کم («فقط X عدد مانده»)، سقف خرید هر سبد، پیشنهاد اختصاصی اسنپ‌مارکت، تخفیف پیک اسنپ فود و شهر/امتیاز غرفه باسلام.</li>
-                    <li>مرتب‌سازی جدید «رو به اتمام» برای کالاها و دو مرتب‌سازی جدید فروشگاه‌ها: «بیشترین تخفیف فروشگاه» و «دارای کوپن فعال».</li>
-                    <li>نمایش سقف تخفیف عددی («تا X٪ تخفیف»)، تعداد دقیق کوپن‌های فعال، برچسب فروشگاه پرو، وضعیت واقعی باز/بسته دیجی‌کالا جت، پیش‌سفارش و زمان بازگشایی اسنپ فود و پیام وضعیت فروشگاه.</li>
-                    <li>کلیدهای جدید در تب «ابزار و داده»: حالت پرو اسنپ‌مارکت و شامل‌کردن کالاهای بدون تخفیف در جستجوی اسنپ فود (با پشتیبانی کامل در پشتیبان‌گیری JSON).</li>
+                    <li>دسته‌بندی هوشمند کالاها (نوشیدنی، لبنیات، تنقلات، پروتئینی، شوینده و…) و دسته‌بندی بر اساس فروشگاه در پیشنهادهای روز همراه با چیپ‌های پرش سریع و بخش‌های جمع‌شونده.</li>
+                    <li>مخفی شدن امتیاز «دبل سود» روی کارت‌های موبایل و نمایش کامل امتیاز و جزئیات آن (تخفیف، ارسال/مخفی، ارزش قیمت، فوریت) در منوی نگه‌داشتن کارت.</li>
+                    <li>فیلترهای جدید در پنجره فیلتر: حداقل امتیاز دبل سود، فقط دارای کوپن یا تخفیف پیک، فقط رو به اتمام و فقط با قیمت واحد مشخص.</li>
+                    <li>بهبود ماشین‌حساب دورهمی با انتخاب «همه مارکت‌ها»، «بهترین فروشگاه تکی» یا یک مارکت خاص و امکان قفل کردن اقلام روی یک فروشگاه با کلیک روی برچسب آن.</li>
+                    <li>باز کردن مستقیم محصول داخل اپلیکیشن نصب‌شده فروشگاه در نسخه اندروید (دیجی‌کالا، دیجی‌کالا جت، اکالا، اسنپ‌مارکت، اسنپ فود و باسلام) با بازگشت خودکار به مرورگر در صورت نصب نبودن اپ.</li>
+                    <li>حذف کامل بخش بارکدخوان و دسترسی دوربین از نسخه وب و اندروید.</li>
                   </ul>
                 </div>
                 <div class="about-notes-group">
-                  <strong>بهبودهای نسخه ۳.۲.۰ (در این نسخه حفظ شده‌اند)</strong>
+                  <strong>بهبودهای نسخه‌های ۳.۳.۰ و ۳.۲.۰ (در این نسخه حفظ شده‌اند)</strong>
                   <ul class="about-notes-list">
-                    <li>بهینه‌ساز هوشمند سبد خرید، نمودار کامل تاریخچه قیمت (Sparkline)، هشدار قیمت هدف، فیلتر و مرتب‌سازی داخل فروشگاه‌ها و تب‌بندی تنظیمات.</li>
-                    <li>مودال اختصاصی مقایسه چند پیشنهاد، نشانگر علاقه‌مندی و سبد روی کارت‌ها و دکمه بررسی نسخه جدید در هدر و پنل کناری.</li>
+                    <li>محاسبه هزینه سرویس و بسته‌بندی در سبد و مرتب‌سازی، فیلتر کالابرگی اکالا، بخش‌های تخفیف توفانی باسلام، نشانگرهای موجودی کم/سقف خرید/پیشنهاد شخصی/تخفیف پیک/امتیاز غرفه و مرتب‌سازی «رو به اتمام».</li>
+                    <li>بهینه‌ساز هوشمند سبد خرید، نمودار تاریخچه قیمت، هشدار قیمت هدف، مقایسه چند پیشنهاد و دکمه بررسی نسخه جدید.</li>
                   </ul>
                 </div>
               </div>
@@ -895,41 +943,6 @@
       </div>
     </div>
 
-    <!-- Camera Barcode Scanner Bottom Sheet -->
-    <div class="modal-backdrop hidden" id="barcodeModal">
-      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="barcodeModalTitle">
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <div class="sheet-head">
-          <h2 id="barcodeModalTitle">اسکن بارکد کالا</h2>
-          <button class="modal-close" data-close="barcodeModal" aria-label="بستن">
-            <span class="icon-slot" data-icon="close"></span>
-          </button>
-        </div>
-        <div class="sheet-body">
-          <div class="barcode-viewport" id="barcodeViewport">
-            <video id="barcodeVideo" playsinline muted autoplay></video>
-            <div class="barcode-reticle" aria-hidden="true"></div>
-            <div id="barcodeFallbackNotice" class="barcode-fallback hidden">
-              <span class="icon-slot" data-icon="camera"></span>
-              <p id="barcodeFallbackText">اسکن زنده در این مرورگر پشتیبانی نمی‌شود. می‌توانید عکس بگیرید یا بارکد را دستی وارد کنید.</p>
-            </div>
-          </div>
-          <div id="barcodeStatus" class="modal-msg"></div>
-          <div class="barcode-actions">
-            <label class="btn ghost barcode-photo-btn">
-              <span class="icon-slot" data-icon="camera"></span>
-              <span>گرفتن عکس بارکد</span>
-              <input id="barcodeFileInput" type="file" accept="image/*" capture="environment" hidden />
-            </label>
-          </div>
-          <div class="address-search-row barcode-manual-row">
-            <input id="barcodeManualInput" type="text" inputmode="numeric" placeholder="یا بارکد ۸ تا ۱۴ رقمی را وارد کنید" autocomplete="off" dir="ltr" />
-            <button id="barcodeManualBtn" class="btn primary" type="button">جستجو</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Mobile Long-Press Quick-Action Popup -->
     <div id="cardQuickBackdrop" class="card-quick-backdrop hidden" aria-hidden="true">
       <div id="cardQuickPopup" class="card-quick-popup" role="dialog" aria-modal="true" aria-label="عملیات سریع کالا">
@@ -943,6 +956,7 @@
             <span class="icon-slot" data-icon="close"></span>
           </button>
         </div>
+        <div id="cardQuickDoubleProfit" class="card-quick-dp hidden"></div>
         <div class="card-quick-actions" id="cardQuickActions">
           <button type="button" class="card-quick-btn" data-quick-action="fav">
             <span class="card-quick-icon" id="cardQuickFavIcon"></span>
@@ -1030,6 +1044,118 @@
           <button id="shareCardLinkBtn" class="btn ghost" type="button">
             <span class="icon-slot" data-icon="copy"></span>
             <span>لینک متنی</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Party & Gathering Calculator Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="partyModal">
+      <div class="sheet sheet-wide party-sheet" role="dialog" aria-modal="true" aria-labelledby="partyModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div class="party-head-title">
+            <span class="icon-slot" data-icon="party"></span>
+            <h2 id="partyModalTitle">ماشین‌حساب دورهمی و مهمانی</h2>
+          </div>
+          <button class="modal-close" data-close="partyModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body party-sheet-body">
+          <div class="party-top-grid">
+            <div class="party-control-card">
+              <div class="party-label-row">
+                <span class="field-label">تعداد مهمان</span>
+                <div class="party-quick-counts">
+                  <button type="button" class="party-count-chip" data-party-count="4">۴ نفر</button>
+                  <button type="button" class="party-count-chip active" data-party-count="6">۶ نفر</button>
+                  <button type="button" class="party-count-chip" data-party-count="10">۱۰ نفر</button>
+                  <button type="button" class="party-count-chip" data-party-count="15">۱۵ نفر</button>
+                </div>
+              </div>
+              <div class="party-stepper">
+                <button type="button" id="partyGuestMinus" class="party-step-btn" aria-label="کاهش تعداد مهمان">−</button>
+                <div class="party-guest-display">
+                  <strong id="partyGuestCount">۶</strong>
+                  <span>نفر</span>
+                </div>
+                <button type="button" id="partyGuestPlus" class="party-step-btn" aria-label="افزایش تعداد مهمان">+</button>
+              </div>
+            </div>
+
+            <div class="party-control-card">
+              <span class="field-label">اولویت انتخاب کالاها</span>
+              <div class="party-pref-row" id="partyPrefToggle" role="group" aria-label="اولویت انتخاب کالاها">
+                <button type="button" class="party-pref-btn active" data-party-pref="price">ارزان‌ترین</button>
+                <button type="button" class="party-pref-btn" data-party-pref="double_profit">دبل سود</button>
+              </div>
+              <p class="party-pref-hint">«ارزان‌ترین» کمترین قیمت کالا و «دبل سود» بهترین ارزش کل با ارسال را انتخاب می‌کند.</p>
+            </div>
+          </div>
+
+          <div class="party-section">
+            <span class="field-label">محدوده فروشگاه / مارکت</span>
+            <div class="party-scope-row" id="partyScopeRow" role="group" aria-label="انتخاب فروشگاه یا مارکت">
+              <button type="button" class="party-scope-chip active" data-party-scope="all">همه مارکت‌ها</button>
+              <button type="button" class="party-scope-chip" data-party-scope="single_shop">بهترین فروشگاه تکی</button>
+              <select id="partySiteSelect" class="party-site-select" aria-label="فقط از یک مارکت خاص">
+                <option value="">فقط یک مارکت خاص…</option>
+                <option value="jet">فقط دیجی‌کالا جت</option>
+                <option value="okala">فقط اکالا</option>
+                <option value="snapp">فقط اسنپ‌مارکت</option>
+                <option value="snappfood">فقط اسنپ فود</option>
+                <option value="basalam">فقط باسلام</option>
+                <option value="digikala">فقط هایپرمارکت دیجی‌کالا</option>
+              </select>
+            </div>
+            <p id="partyScopeHint" class="party-pref-hint">بهترین قیمت و تخفیف بین همه فروشگاه‌های فعال انتخاب می‌شود.</p>
+          </div>
+
+          <div class="party-section">
+            <span class="field-label">سبک دورهمی</span>
+            <div class="party-presets" id="partyPresets"></div>
+          </div>
+
+          <div class="party-section">
+            <div class="party-label-row">
+              <span class="field-label">اقلام پیشنهادی و تعداد تخمینی</span>
+              <small id="partySelectedMeta" class="hint"></small>
+            </div>
+            <div class="party-items-grid" id="partyItemsChecklist"></div>
+            <div class="party-custom-row">
+              <input id="partyCustomInput" type="text" placeholder="افزودن قلم دلخواه (مثلاً دلستر، زیتون، کیک…)" autocomplete="off" />
+              <input id="partyCustomQty" type="number" min="1" max="50" value="1" aria-label="تعداد" />
+              <button id="partyCustomAddBtn" class="btn ghost btn-sm" type="button">افزودن</button>
+            </div>
+          </div>
+
+          <div class="party-action-bar">
+            <button id="partySearchBtn" class="btn primary party-search-btn" type="button">
+              <span class="icon-slot" data-icon="sparkles"></span>
+              <span>پیدا کردن ارزان‌ترین پکیج از فروشگاه‌ها</span>
+            </button>
+            <button id="partyCancelBtn" class="btn ghost hidden" type="button">توقف</button>
+          </div>
+
+          <div id="partyProgress" class="party-progress hidden" aria-live="polite">
+            <div class="party-progress-track"><div id="partyProgressFill" class="party-progress-fill"></div></div>
+            <span id="partyProgressText">در حال بررسی فروشگاه‌ها…</span>
+          </div>
+
+          <div id="partyResultsSection" class="party-results-section hidden">
+            <div id="partySummaryCard" class="party-summary-card"></div>
+            <div id="partyResultsList" class="party-results-list"></div>
+          </div>
+        </div>
+        <div id="partyFooter" class="sheet-footer party-footer hidden">
+          <button id="partyAddAllBtn" class="btn primary" type="button">
+            <span class="icon-slot" data-icon="cart"></span>
+            <span>افزودن همه به سبد خرید</span>
+          </button>
+          <button id="partyCopyBtn" class="btn ghost" type="button">
+            <span class="icon-slot" data-icon="copy"></span>
+            <span>کپی لیست مهمانی</span>
           </button>
         </div>
       </div>

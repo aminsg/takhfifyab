@@ -6,12 +6,31 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Android 11+ package visibility for opening products directly in installed store apps -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <package android:name="com.digikala" />
+        <package android:name="ir.digikalajet.app" />
+        <package android:name="com.digikalajet" />
+        <package android:name="com.okala.app" />
+        <package android:name="ir.okala.app" />
+        <package android:name="ir.okala.android" />
+        <package android:name="com.snappmarket" />
+        <package android:name="ir.snappmarket" />
+        <package android:name="com.snapp.market" />
+        <package android:name="com.zoodfood.android" />
+        <package android:name="ir.snappfood" />
+        <package android:name="com.basalam.app" />
+    </queries>
 
     <application
         android:allowBackup="false"

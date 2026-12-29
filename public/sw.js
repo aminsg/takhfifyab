@@ -1,4 +1,4 @@
-const CACHE = 'takhfif-yab-v3.3.0-r1';
+const CACHE = 'takhfif-yab-v3.4.0-r2';
 const IMAGE_CACHE = 'takhfif-yab-images-v1';
 const IMAGE_META_CACHE = 'takhfif-yab-image-meta-v1';
 const IMAGE_CACHE_MAX = 300;
@@ -11,7 +11,6 @@ const SHELL = [
   './styles.css',
   './app.js',
   './icons.js',
-  './barcode-decoder.js',
   './native-bridge.js',
   './icon.svg',
   './manifest.webmanifest',

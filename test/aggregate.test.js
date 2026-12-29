@@ -11,6 +11,7 @@ import {
   extractUnitPrice,
   canonicalProductKey,
   markBestValues,
+  computeDoubleProfitScore,
 } from '../lib/aggregate.js';
 
 const offer = (over) => ({
@@ -223,4 +224,107 @@ test('sortGroups remaining_asc sorts lowest positive stock first and unknowns la
   const sorted = sortGroups(groups, 'remaining_asc');
   assert.deepEqual(sorted.map((g) => g.id), ['two', 'ten', 'none', 'zero']);
 });
+
+test('doubleProfitScore rewards real discount + free delivery + coupons + low stock and penalizes fake/high-fee deals', () => {
+  const groups = groupOffers([
+    offer({
+      site: 'jet',
+      id: 'dp_best',
+      title: 'قهوه فوری گلد 200 گرمی',
+      final: 180000,
+      old: 300000,
+      discountPct: 40,
+      deliveryFee: 0,
+      serviceFee: 0,
+      packagingFee: 0,
+      deliveryDiscount: 15000,
+      remainingStock: 3,
+      isAmazing: true,
+      coupons: [{ code: 'GOLD10' }],
+      shop: 'shopBest',
+    }),
+    offer({
+      site: 'okala',
+      id: 'dp_fee',
+      title: 'چای سیاه ممتاز 500 گرمی',
+      final: 200000,
+      old: 250000,
+      discountPct: 20,
+      deliveryFee: 40000,
+      serviceFee: 12000,
+      packagingFee: 8000,
+      remainingStock: 50,
+      shop: 'shopFee',
+    }),
+    offer({
+      site: 'jet',
+      id: 'dp_real1',
+      title: 'روغن سرخ کردنی اویلا 1 لیتر',
+      final: 100000,
+      old: 110000,
+      discountPct: 9,
+      shop: 's1',
+    }),
+    offer({
+      site: 'okala',
+      id: 'dp_real2',
+      title: 'روغن سرخ کردنی اویلا 1 لیتر',
+      final: 102000,
+      old: 110000,
+      discountPct: 7,
+      shop: 's2',
+    }),
+    offer({
+      site: 'snapp',
+      id: 'dp_fake',
+      title: 'روغن سرخ کردنی اویلا 1 لیتر',
+      final: 145000,
+      old: 290000,
+      discountPct: 50,
+      shop: 's3',
+    }),
+    offer({
+      site: 'jet',
+      id: 'dp_elite',
+      title: 'روغن آفتابگردان لادن 1 لیتر',
+      final: 65000,
+      old: 130000,
+      discountPct: 50,
+      deliveryFee: 0,
+      remainingStock: 2,
+      isAmazing: true,
+      coupons: [{ code: 'OIL10' }],
+      shop: 'shopElite1',
+    }),
+    offer({
+      site: 'okala',
+      id: 'dp_elite2',
+      title: 'روغن آفتابگردان لادن 1 لیتر',
+      final: 95000,
+      old: 110000,
+      discountPct: 14,
+      shop: 'shopElite2',
+    }),
+  ]);
+  markBestValues(groups);
+  const sorted = sortGroups(groups, 'double_profit');
+  assert.equal(sorted[0].best.id, 'dp_elite');
+  assert.ok(sorted[0].doubleProfitScore >= 78, `expected elite >= 78, got ${sorted[0].doubleProfitScore}`);
+  assert.equal(sorted[0].doubleProfitTier, 'elite');
+  assert.equal(sorted[1].best.id, 'dp_best');
+  assert.ok(sorted[1].doubleProfitScore >= 62, `expected great >= 62, got ${sorted[1].doubleProfitScore}`);
+  assert.ok(sorted[1].doubleProfitBreakdown.discount > 0);
+  assert.ok(sorted[1].doubleProfitBreakdown.delivery > 0);
+
+  const feeGroup = groups.find((g) => g.best.id === 'dp_fee');
+  assert.ok(sorted[1].doubleProfitScore > feeGroup.doubleProfitScore);
+
+  const fakeGroup = groups.find((g) => g.best.id === 'dp_fake');
+  assert.equal(fakeGroup.realDiscount, false);
+  assert.ok(fakeGroup.doubleProfitScore <= 45, `fake discount should be capped <= 45, got ${fakeGroup.doubleProfitScore}`);
+
+  const direct = computeDoubleProfitScore(sorted[0]);
+  assert.equal(direct.score > 0, true);
+});
+
 
