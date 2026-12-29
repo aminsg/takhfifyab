@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. v3.4.0). Leave empty for auto tag.'
+        description: 'Release version tag (e.g. v3.5.0). Leave empty for auto tag.'
         required: false
         default: ''
 

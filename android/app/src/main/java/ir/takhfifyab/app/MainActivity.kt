@@ -524,9 +524,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.4.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.5.0"
             } catch (_: Throwable) {
-                "3.4.0"
+                "3.5.0"
             }
         }
 
@@ -541,7 +541,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                3040001
+                3050001
             }
         }
 
@@ -582,7 +582,7 @@ class MainActivity : AppCompatActivity() {
 
                     val request = Request.Builder()
                         .url(target)
-                        .header("User-Agent", "takhfif-yab/3.4")
+                        .header("User-Agent", "takhfif-yab/3.5")
                         .build()
                     httpClient.newCall(request).execute().use { resp ->
                         if (!resp.isSuccessful) throw IOException("پاسخ نامعتبر از سرور (HTTP ${resp.code})")

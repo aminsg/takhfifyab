@@ -202,7 +202,7 @@ const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
 const SNAPP_PRO_KEY = 'takhfif:snappPro';
 const SNAPP_FOOD_ALL_KEY = 'takhfif:snappFoodAll';
-const APP_VERSION_FALLBACK = '3.4.0';
+const APP_VERSION_FALLBACK = '3.5.0';
 
 const state = {
   app: null,
