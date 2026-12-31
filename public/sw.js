@@ -1,4 +1,4 @@
-const CACHE = 'takhfif-yab-v3.5.0-r1';
+const CACHE = 'takhfif-yab-v3.6.0-r1';
 const IMAGE_CACHE = 'takhfif-yab-images-v1';
 const IMAGE_META_CACHE = 'takhfif-yab-image-meta-v1';
 const IMAGE_CACHE_MAX = 300;
@@ -163,3 +163,34 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(imageCacheFirst(event).catch(() => Response.error()));
   }
 });
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data && typeof event.notification.data === 'object' ? event.notification.data : {};
+  const params = new URLSearchParams();
+  params.set('alert', '1');
+  if (Number(data.minDiscount) > 0) params.set('minDiscount', String(Math.round(Number(data.minDiscount))));
+  if (Number(data.maxDiscount) > 0) params.set('maxDiscount', String(Math.round(Number(data.maxDiscount))));
+  if (Number(data.count) > 0) params.set('count', String(Math.round(Number(data.count))));
+  if (Array.isArray(data.sites) && data.sites.length) params.set('sites', data.sites.join(','));
+  if (Array.isArray(data.categories) && data.categories.length) params.set('cats', data.categories.join(','));
+  if (data.category) params.set('cat', String(data.category));
+  if (data.sampleTitle) params.set('sample', String(data.sampleTitle).slice(0, 80));
+  const targetUrl = `./?${params.toString()}`;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+      for (const client of clientsList) {
+        if ('focus' in client) {
+          client.postMessage({ type: 'DISCOUNT_ALERT_CLICK', payload: data });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    }),
+  );
+});
+

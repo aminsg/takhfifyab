@@ -90,7 +90,7 @@
           <img src="./icon.svg" alt="" width="36" height="36" />
           <div>
             <strong>تخفیف‌یاب</strong>
-            <small id="sidebarVersion">نسخه ۳.۵.۰</small>
+            <small id="sidebarVersion">نسخه ۳.۶.۰</small>
           </div>
         </div>
         <button id="sidebarCloseBtn" class="modal-close" type="button" aria-label="بستن منو">
@@ -587,6 +587,71 @@
               </label>
             </section>
 
+            <section class="data-tools-card alert-settings-card" aria-label="هشدار هوشمند تخفیف در پس‌زمینه">
+              <div class="data-tools-head">
+                <span class="icon-slot" data-icon="bell"></span>
+                <strong>هشدار هوشمند تخفیف (پس‌زمینه)</strong>
+              </div>
+              <p class="hint alert-settings-hint">
+                اکالا و دیجی‌کالا به‌صورت دوره‌ای بررسی می‌شوند و اگر تخفیف جدیدی بالای درصد انتخابی شما پیدا شود، فقط <b>یک اعلان یکجا</b> نمایش داده می‌شود.
+              </p>
+              <label class="switch-row compact-switch">
+                <span>
+                  <strong>فعال‌سازی بررسی خودکار تخفیف‌ها</strong>
+                  <small id="alertPermStatus">برای دریافت اعلان، دسترسی نوتیفیکیشن را فعال کنید</small>
+                </span>
+                <input id="alertEnabledToggle" type="checkbox" />
+              </label>
+
+              <div class="field-block alert-field-block">
+                <div class="field-label-row">
+                  <label for="alertMinDiscount">حداقل درصد تخفیف برای اعلان</label>
+                  <b id="alertMinDiscountValue">۵۵٪</b>
+                </div>
+                <input id="alertMinDiscount" class="range" type="range" min="15" max="90" step="5" value="55" />
+              </div>
+
+              <div class="alert-row-grid">
+                <div class="field-block">
+                  <label class="field-label" for="alertIntervalSelect">فاصله بررسی</label>
+                  <select id="alertIntervalSelect">
+                    <option value="15">هر ۱۵ دقیقه</option>
+                    <option value="30" selected>هر ۳۰ دقیقه</option>
+                    <option value="60">هر ۱ ساعت</option>
+                    <option value="120">هر ۲ ساعت</option>
+                  </select>
+                </div>
+                <div class="field-block">
+                  <span class="field-label">فروشگاه‌های تحت بررسی</span>
+                  <div class="alert-site-checks" id="alertSiteChecks">
+                    <label class="alert-check-chip"><input type="checkbox" value="okala" checked /><span>اکالا</span></label>
+                    <label class="alert-check-chip"><input type="checkbox" value="digikala" checked /><span>دیجی‌کالا</span></label>
+                    <label class="alert-check-chip"><input type="checkbox" value="jet" checked /><span>دیجی‌کالا جت</span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-block">
+                <div class="field-label-row">
+                  <span class="field-label">دسته‌بندی‌های مورد نظر</span>
+                  <small class="hint">خالی = همه دسته‌بندی‌ها</small>
+                </div>
+                <div class="alert-cat-chips" id="alertCategoryChips"></div>
+              </div>
+
+              <div class="data-tools-actions alert-actions-row">
+                <button id="alertRequestPermBtn" class="btn ghost btn-sm" type="button">
+                  <span class="icon-slot" data-icon="bell"></span>
+                  <span>مجوز اعلان</span>
+                </button>
+                <button id="alertCheckNowBtn" class="btn primary btn-sm" type="button">
+                  <span class="icon-slot" data-icon="refresh"></span>
+                  <span>بررسی و تست الان</span>
+                </button>
+              </div>
+              <div id="alertStatusText" class="hint alert-status-text" hidden></div>
+            </section>
+
             <section class="data-tools-card" aria-label="پشتیبان‌گیری و مدیریت حافظه">
               <div class="data-tools-head">
                 <span class="icon-slot" data-icon="shield"></span>
@@ -620,7 +685,7 @@
                 <div>
                   <div class="about-title-row">
                     <strong>تخفیف‌یاب</strong>
-                    <span class="about-version" id="aboutVersion">نسخه ۳.۵.۰</span>
+                    <span class="about-version" id="aboutVersion">نسخه ۳.۶.۰</span>
                   </div>
                   <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
                 </div>
@@ -640,13 +705,21 @@
               <div class="about-notes">
                 <div class="about-notes-title">
                   <span class="icon-slot" data-icon="info"></span>
-                  <span>تغییرات نسخه ۳.۵.۰</span>
+                  <span>تغییرات نسخه ۳.۶.۰</span>
                 </div>
                 <p class="about-notes-lead">
-                  نسخه ۳.۵.۰ دسترسی سریع‌تر به ماشین‌حساب دورهمی در هدر ثابت را همراه با تمام قابلیت‌های هوشمند نسخه قبل در اختیار شما می‌گذارد:
+                  نسخه ۳.۶.۰ سه قابلیت کاربردی برای تجربه سریع‌تر خرید، حذف فروشگاه‌های بسته و شکار خودکار تخفیف‌های ویژه اضافه می‌کند:
                 </p>
                 <div class="about-notes-group">
-                  <strong>جدید در نسخه ۳.۵.۰</strong>
+                  <strong>جدید در نسخه ۳.۶.۰</strong>
+                  <ul class="about-notes-list">
+                    <li>باز شدن مستقیم لینک‌های دیجی‌کالا و دیجی‌کالا جت داخل اپلیکیشن نصب‌شده روی گوشی اندروید (از طریق پکیج و دیپ‌لینک اختصاصی در اپ اندروید و <code>intent://</code> در مرورگر موبایل) با بازگشت خودکار به مرورگر در صورت نصب نبودن اپ.</li>
+                    <li>حذف خودکار فروشگاه‌های بسته از لیست فروشگاه‌های اطراف (اکالا، دیجی‌کالا جت، اسنپ‌مارکت، اسنپ فود) و فیلتر کالاهای فروشگاه‌های بسته در دیجی‌کالا جت؛ نمایش فقط فروشگاه‌های باز نیز به‌صورت پیش‌فرض فعال است.</li>
+                    <li>بررسی خودکار و پس‌زمینه تخفیف‌های اکالا، دیجی‌کالا و دیجی‌کالا جت (پیش‌فرض هر ۳۰ دقیقه) با امکان تغییر درصد تخفیف (پیش‌فرض ۵۵٪)، فاصله بررسی، فروشگاه‌ها و دسته‌بندی‌ها در تنظیمات، ارسال فقط یک اعلان یکجا بدون مزاحمت تکراری و نمایش پنجره تأیید فیلتر هنگام کلیک روی اعلان.</li>
+                  </ul>
+                </div>
+                <div class="about-notes-group">
+                  <strong>بهبودهای نسخه ۳.۵.۰ (در این نسخه حفظ شده‌اند)</strong>
                   <ul class="about-notes-list">
                     <li>انتقال دکمه «دورهمی» از نوار افقی فیلترها به هدر ثابت بالای صفحه برای دسترسی سریع و یک‌لمسی روی موبایل و دسکتاپ بدون نیاز به اسکرول افقی منوها.</li>
                     <li>هماهنگی کامل نمایش دکمه دورهمی در حالت روشن، تاریک و صفحه‌های باریک.</li>
@@ -1164,6 +1237,31 @@
             <span class="icon-slot" data-icon="copy"></span>
             <span>کپی لیست مهمانی</span>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Discount Alert Confirmation Modal (shown when opening from a digest notification) -->
+    <div class="modal-backdrop hidden" id="discountAlertModal">
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="discountAlertModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div class="party-head-title">
+            <span class="icon-slot" data-icon="bell"></span>
+            <h2 id="discountAlertModalTitle">تخفیف‌های ویژه پیدا شد</h2>
+          </div>
+          <button class="modal-close" data-close="discountAlertModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div id="discountAlertSummary" class="alert-confirm-summary"></div>
+          <div id="discountAlertFilterBox" class="alert-confirm-filters"></div>
+          <p class="hint">با تأیید، فروشگاه‌ها و حداقل درصد تخفیف بالا به‌صورت خودکار روی نتایج اعمال می‌شود.</p>
+        </div>
+        <div class="sheet-footer">
+          <button id="discountAlertDismissBtn" class="btn ghost" type="button" data-close="discountAlertModal">فعلاً نه</button>
+          <button id="discountAlertApplyBtn" class="btn primary" type="button">تأیید و مشاهده تخفیف‌ها</button>
         </div>
       </div>
     </div>

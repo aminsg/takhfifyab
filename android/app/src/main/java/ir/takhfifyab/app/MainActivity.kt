@@ -61,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingBackupContent: String? = null
     @Volatile
+    private var pendingAlertPayload: String? = null
+    @Volatile
     private var activityDestroyed = false
 
     private val cookieStore = mutableListOf<Cookie>()
@@ -113,6 +115,19 @@ class MainActivity : AppCompatActivity() {
         pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
         pendingGeoOrigin = null
         pendingGeoCallback = null
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        runOnUiThread {
+            if (!activityDestroyed && !isDestroyed) {
+                webView.evaluateJavascript(
+                    "window.__takhfifOnNotifPermission && window.__takhfifOnNotifPermission(${if (granted) "true" else "false"})",
+                    null
+                )
+            }
+        }
     }
 
     private val mediaPermissionLauncher = registerForActivityResult(
@@ -184,6 +199,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        captureAlertIntent(intent)
         securePrefs = createSecurePrefs()
         val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val initialBarColor = if (nightMode) Color.parseColor("#141b29") else Color.parseColor("#ffffff")
@@ -372,6 +388,46 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (captureAlertIntent(intent)) {
+            deliverPendingAlertToWeb()
+        }
+    }
+
+    private fun captureAlertIntent(intent: Intent?): Boolean {
+        val raw = intent?.getStringExtra(DiscountAlertReceiver.EXTRA_ALERT_PAYLOAD) ?: return false
+        if (raw.isBlank()) return false
+        pendingAlertPayload = raw
+        intent.removeExtra(DiscountAlertReceiver.EXTRA_ALERT_PAYLOAD)
+        return true
+    }
+
+    private fun deliverPendingAlertToWeb() {
+        val raw = pendingAlertPayload ?: return
+        val quoted = JSONObject.quote(raw)
+        runOnUiThread {
+            if (!activityDestroyed && !isDestroyed) {
+                webView.evaluateJavascript(
+                    "window.__takhfifOnDiscountAlert && window.__takhfifOnDiscountAlert($quoted)",
+                    null
+                )
+            }
+        }
+    }
+
+    private fun hasNotifPermission(): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
     private fun createSecurePrefs(): SharedPreferences {
         return try {
             val masterKey = MasterKey.Builder(this)
@@ -393,14 +449,50 @@ class MainActivity : AppCompatActivity() {
     private fun storePackagesForHost(host: String): List<String> {
         val h = host.lowercase()
         return when {
-            h.contains("digikalajet") || h.contains("jet.digikala") -> listOf("ir.digikalajet.app", "com.digikalajet", "com.digikala")
-            h.contains("digikala") -> listOf("com.digikala")
+            h.contains("digikalajet") || h.contains("jet.digikala") ->
+                listOf("com.digikala.jet", "ir.digikala.jet", "ir.digikalajet.app", "com.digikalajet", "com.digikala")
+            h.contains("digikala") ->
+                listOf("com.digikala", "com.digikala.app", "ir.digikala")
             h.contains("okala") -> listOf("com.okala.app", "ir.okala.app", "ir.okala.android")
             h.contains("snapp.market") || h.contains("snappmarket") || h.contains("snapp.express") -> listOf("com.snappmarket", "ir.snappmarket", "com.snapp.market")
             h.contains("snappfood") -> listOf("com.zoodfood.android", "ir.snappfood")
             h.contains("basalam") -> listOf("com.basalam.app")
             else -> emptyList()
         }
+    }
+
+    private fun buildAppCandidateUris(uri: Uri): List<Uri> {
+        val candidates = mutableListOf<Uri>()
+        val host = uri.host.orEmpty().lowercase()
+        val path = uri.encodedPath.orEmpty()
+        val query = uri.encodedQuery?.let { "?$it" }.orEmpty()
+
+        // Always try the exact HTTPS URL first
+        candidates.add(uri)
+
+        if (host.contains("digikalajet") || host.contains("jet.digikala")) {
+            val withWww = if (host.startsWith("www.")) host else "www.$host"
+            candidates.add(Uri.parse("https://$withWww$path$query"))
+            candidates.add(Uri.parse("digikalajet://${path.trimStart('/')}$query"))
+            candidates.add(Uri.parse("digikala://jet/${path.trimStart('/')}$query"))
+        } else if (host.contains("digikala")) {
+            // Normalize digikala.com <-> www.digikala.com (Android App Links often register www only)
+            val altHost = if (host.startsWith("www.")) host.removePrefix("www.") else "www.$host"
+            candidates.add(Uri.parse("https://$altHost$path$query"))
+
+            // Extract dkp product ID for Digikala native custom scheme
+            val dkpMatch = Regex("dkp-(\\d+)", RegexOption.IGNORE_CASE).find(path)
+            if (dkpMatch != null) {
+                val id = dkpMatch.groupValues[1]
+                candidates.add(Uri.parse("digikala://product/dkp-$id/"))
+                candidates.add(Uri.parse("https://www.digikala.com/product/dkp-$id/"))
+            }
+            if (path.startsWith("/fresh")) {
+                candidates.add(Uri.parse("digikala://fresh"))
+            }
+            candidates.add(Uri.parse("digikala://www.digikala.com$path$query"))
+        }
+        return candidates.distinctBy { it.toString() }
     }
 
     private fun openExternal(url: String) {
@@ -417,36 +509,45 @@ class MainActivity : AppCompatActivity() {
 
         val host = uri.host.orEmpty()
         val knownPackages = storePackagesForHost(host)
+        val candidateUris = buildAppCandidateUris(uri)
 
-        // 1) Try launching directly in a verified native store app (Android 11+ non-browser flag)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            try {
-                val nativeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addCategory(Intent.CATEGORY_BROWSABLE)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
-                }
-                startActivity(nativeIntent)
-                return
-            } catch (_: ActivityNotFoundException) {
-                // Fall through to explicit package check and browser fallback
+        // 1) Try launching explicit installed store packages directly (bypasses unverified App Links on Android 12+)
+        for (pkg in knownPackages) {
+            val isInstalled = try {
+                packageManager.getPackageInfo(pkg, 0)
+                true
             } catch (_: Throwable) {
-                // Continue to package check
+                false
+            }
+            if (!isInstalled) continue
+
+            for (cand in candidateUris) {
+                try {
+                    val pkgIntent = Intent(Intent.ACTION_VIEW, cand).apply {
+                        setPackage(pkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(pkgIntent)
+                    return
+                } catch (_: Throwable) {
+                    // Try next candidate URI
+                }
             }
         }
 
-        // 2) Try explicit installed store packages that can handle this exact product URL
-        for (pkg in knownPackages) {
-            try {
-                val pkgIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    setPackage(pkg)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                if (pkgIntent.resolveActivity(packageManager) != null) {
-                    startActivity(pkgIntent)
+        // 2) Try launching any verified non-browser native app (Android 11+)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            for (cand in candidateUris) {
+                try {
+                    val nativeIntent = Intent(Intent.ACTION_VIEW, cand).apply {
+                        addCategory(Intent.CATEGORY_BROWSABLE)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+                    }
+                    startActivity(nativeIntent)
                     return
+                } catch (_: Throwable) {
+                    // Fall through to browser fallback
                 }
-            } catch (_: Throwable) {
-                // Try next candidate
             }
         }
 
@@ -524,9 +625,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.5.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.6.0"
             } catch (_: Throwable) {
-                "3.5.0"
+                "3.6.0"
             }
         }
 
@@ -541,7 +642,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                3050001
+                3060001
             }
         }
 
@@ -564,6 +665,56 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun hasNotificationPermission(): Boolean = hasNotifPermission()
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    if (hasNotifPermission()) {
+                        webView.evaluateJavascript(
+                            "window.__takhfifOnNotifPermission && window.__takhfifOnNotifPermission(true)",
+                            null
+                        )
+                    } else {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                } else {
+                    webView.evaluateJavascript(
+                        "window.__takhfifOnNotifPermission && window.__takhfifOnNotifPermission(true)",
+                        null
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun configureDiscountAlerts(configJson: String) {
+            DiscountAlertReceiver.saveAndSchedule(applicationContext, configJson)
+        }
+
+        @JavascriptInterface
+        fun runDiscountAlertCheckNow() {
+            DiscountAlertReceiver.triggerNow(applicationContext, force = true)
+        }
+
+        @JavascriptInterface
+        fun showDigestNotification(payloadJson: String) {
+            try {
+                DiscountAlertReceiver.showDigestNotification(applicationContext, JSONObject(payloadJson))
+            } catch (_: Throwable) {
+                // ignore invalid payload
+            }
+        }
+
+        @JavascriptInterface
+        fun consumePendingAlert(): String? {
+            val raw = pendingAlertPayload
+            pendingAlertPayload = null
+            return raw
+        }
+
+        @JavascriptInterface
         fun downloadAndInstallApk(callbackId: String, url: String) {
             ioExecutor.execute {
                 try {
@@ -582,7 +733,7 @@ class MainActivity : AppCompatActivity() {
 
                     val request = Request.Builder()
                         .url(target)
-                        .header("User-Agent", "takhfif-yab/3.5")
+                        .header("User-Agent", "takhfif-yab/3.6")
                         .build()
                     httpClient.newCall(request).execute().use { resp ->
                         if (!resp.isSuccessful) throw IOException("پاسخ نامعتبر از سرور (HTTP ${resp.code})")

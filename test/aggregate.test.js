@@ -13,6 +13,7 @@ import {
   markBestValues,
   computeDoubleProfitScore,
 } from '../lib/aggregate.js';
+import { collectStores } from '../lib/stores.js';
 
 const offer = (over) => ({
   site: 'jet',
@@ -326,5 +327,26 @@ test('doubleProfitScore rewards real discount + free delivery + coupons + low st
   const direct = computeDoubleProfitScore(sorted[0]);
   assert.equal(direct.score > 0, true);
 });
+
+test('collectStores excludes closed stores by default and includes them when requested', async () => {
+  const mockAdapters = {
+    okala: {
+      name: 'اکالا',
+      mod: {
+        stores: async () => [
+          { id: '1', title: 'فروشگاه باز', open: true },
+          { id: '2', title: 'فروشگاه بسته', open: false },
+        ],
+      },
+    },
+  };
+  const locs = [{ id: 'a1', label: 'تهران', lat: 35.75, lon: 51.41 }];
+  const defaultRes = await collectStores({ siteKeys: ['okala'], locs, adapters: mockAdapters });
+  assert.deepEqual(defaultRes.stores.map((s) => s.id), ['1']);
+
+  const withClosedRes = await collectStores({ siteKeys: ['okala'], locs, adapters: mockAdapters, includeClosed: true });
+  assert.deepEqual(withClosedRes.stores.map((s) => s.id), ['1', '2']);
+});
+
 
 
