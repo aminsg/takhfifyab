@@ -202,7 +202,7 @@ const UPDATE_CHECK_KEY = 'takhfif:updateCheck';
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
 const SNAPP_PRO_KEY = 'takhfif:snappPro';
 const SNAPP_FOOD_ALL_KEY = 'takhfif:snappFoodAll';
-const APP_VERSION_FALLBACK = '3.6.0';
+const APP_VERSION_FALLBACK = '3.7.0';
 
 const state = {
   app: null,
@@ -936,18 +936,32 @@ function androidAppIntentUrl(url) {
     return '';
   }
   const host = parsed.hostname.toLowerCase();
-  let pkg = '';
-  let targetHost = parsed.host;
+  const path = parsed.pathname || '/';
+  const pathAndQuery = `${path}${parsed.search || ''}${parsed.hash || ''}`;
+  const fallback = encodeURIComponent(url);
+
   if (host.includes('digikalajet') || host.includes('jet.digikala')) {
-    pkg = 'com.digikala.jet';
-    if (!targetHost.toLowerCase().startsWith('www.')) targetHost = `www.${targetHost}`;
-  } else if (host.includes('digikala')) {
-    pkg = 'com.digikala';
-    if (host === 'digikala.com') targetHost = 'www.digikala.com';
+    const targetHost = parsed.host.toLowerCase().startsWith('www.') ? parsed.host : `www.${parsed.host}`;
+    return `intent://${targetHost}${pathAndQuery}#Intent;scheme=https;package=com.digikala.firebolt;S.browser_fallback_url=${fallback};end`;
   }
-  if (!pkg) return '';
-  const pathAndQuery = `${parsed.pathname || '/'}${parsed.search || ''}${parsed.hash || ''}`;
-  return `intent://${targetHost}${pathAndQuery}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(url)};end`;
+  if (host.includes('digikala')) {
+    const dkpMatch = path.match(/dkp-(\d+)/i);
+    if (dkpMatch) {
+      return `intent://product/dkp-${dkpMatch[1]}/#Intent;scheme=digikala;package=com.digikala;S.browser_fallback_url=${fallback};end`;
+    }
+    if (path.startsWith('/fresh')) {
+      return `intent://fresh#Intent;scheme=digikala;package=com.digikala;S.browser_fallback_url=${fallback};end`;
+    }
+    const targetHost = host === 'digikala.com' ? 'www.digikala.com' : parsed.host;
+    return `intent://${targetHost}${pathAndQuery}#Intent;scheme=https;package=com.digikala;S.browser_fallback_url=${fallback};end`;
+  }
+  if (host.includes('okala')) {
+    return `intent://${parsed.host}${pathAndQuery}#Intent;scheme=https;package=com.okala;S.browser_fallback_url=${fallback};end`;
+  }
+  if (host.includes('snapp.market') || host.includes('snappmarket') || host.includes('snapp.express')) {
+    return `intent://${parsed.host}${pathAndQuery}#Intent;scheme=https;package=express.snapp.app;S.browser_fallback_url=${fallback};end`;
+  }
+  return '';
 }
 
 function openExternal(url) {
@@ -1556,6 +1570,7 @@ function renderFavorites() {
         item.targetPrice = nextTarget || null;
         alertedTargetsSession.delete(item.id);
         saveJson(FAV_KEY, state.favorites);
+        syncAlertConfigToNative();
         updateCounts();
         renderFavorites();
         if (nextTarget) showToast(`هشدار قیمت روی ${fmt(nextTarget)} تومان تنظیم شد`);
@@ -1565,6 +1580,7 @@ function renderFavorites() {
       item.targetPrice = null;
       alertedTargetsSession.delete(item.id);
       saveJson(FAV_KEY, state.favorites);
+      syncAlertConfigToNative();
       updateCounts();
       renderFavorites();
       showToast('قیمت هدف حذف شد');
@@ -2085,6 +2101,7 @@ function renderCart() {
     multiBtn.classList.toggle('hidden', !canCompare);
   }
   renderBasketComparison();
+  renderUnitPriceSubstitutions();
   if (!state.cart.length) {
     box.innerHTML = `<div class="list-empty">لیست خرید خالی است. روی آیکون سبد کارت‌ها بزنید تا کالاها مقایسه شوند.</div>`;
     $('cartSummary').textContent = '';
@@ -4381,17 +4398,24 @@ async function startLoad({ mode, category = null, query = '', fresh = false, pro
     writeFeedCache(cacheKey, data);
     setCacheChip('');
     renderResults(data);
+    state.offlineMode = false;
+    updateOfflineBanner();
   } catch (err) {
     if (seq !== state.reqSeq) return;
     if (cached) {
       // Keep cached results visible and warn user instead of wiping the screen
+      state.offlineMode = true;
       setCacheChip('آخرین نسخه ذخیره‌شده (آفلاین)');
       setNotice(`به‌روزرسانی قیمت‌ها انجام نشد: ${err.message}`, 'info');
+      updateOfflineBanner();
+    } else if (loadOfflineDealsMode(query, { auto: true })) {
+      setNotice(`اتصال برقرار نشد (${err.message}) — نمایش تخفیف‌های کش آفلاین`, 'info');
     } else {
       setCacheChip('');
       $('results').innerHTML = `<div class="empty"><b>خطا در دریافت اطلاعات</b>${escapeHtml(err.message)}</div>`;
       state.shownCount = 0;
       setNotice(err.message, 'error');
+      updateOfflineBanner();
     }
   } finally {
     if (seq === state.reqSeq) {
@@ -4424,6 +4448,10 @@ function doSearch(term) {
     return;
   }
   addSearchHistory(q);
+  if (!navigator.onLine && readOfflineDealsSnapshot()?.groups?.length) {
+    loadOfflineDealsMode(q);
+    return;
+  }
   if (state.mode === 'amazing') return loadAmazing(q);
   if (state.mode === 'category' && state.category) return loadCategory(state.category, q);
   return startLoad({ mode: 'search', query: q });
@@ -4666,7 +4694,19 @@ function renderResults(data, opts = {}) {
     syncGroupModeUI();
   }
   applyFilters();
-  if (!opts.fromCache) prefetchNext();
+  if (!opts.fromCache) {
+    if (Array.isArray(data.groups) && data.groups.length && state.mode !== 'stores') {
+      saveOfflineDealsSnapshot(data);
+    }
+    if (state.mode === 'deals' && Array.isArray(data.groups) && data.groups.length) {
+      const widgetOffers = [];
+      for (const g of data.groups) {
+        if (Array.isArray(g?.offers)) widgetOffers.push(...g.offers);
+      }
+      if (widgetOffers.length) pushDealsToNativeWidget(widgetOffers);
+    }
+    prefetchNext();
+  }
 }
 
 /* ---------- Stores Section & Store Contents Sheet ---------- */
@@ -5375,6 +5415,7 @@ function openCompareOffersModal(group) {
       <span class="compare-offer-price">${fmt(o.final)} <small>تومان</small></span>
       ${o.old ? `<span class="compare-offer-old">${fmt(o.old)}</span>` : ''}
       ${o.discountPct > 0 ? `<span class="compare-offer-pct">${faNum(o.discountPct)}٪</span>` : ''}
+      ${Number(o.discountPct) >= 65 ? `<span class="expiry-hint-note">تاریخ انقضا را چک کنید</span>` : ''}
     `;
 
     const oUrl = safeUrl(o.url);
@@ -5567,6 +5608,12 @@ function renderCard(group) {
     dropEl.className = 'price-drop-note';
     dropEl.innerHTML = `${icon('trendDown', 13)}<span>${fmt(drop)} تومان ارزان‌تر از قبل</span>`;
     metaStack.appendChild(dropEl);
+  }
+  if (Number(best.discountPct) >= 65) {
+    const expEl = document.createElement('div');
+    expEl.className = 'expiry-hint-note';
+    expEl.innerHTML = `${icon('clock', 12)}<span>تخفیف بسیار بالا — تاریخ انقضا را هنگام تحویل بررسی کنید</span>`;
+    metaStack.appendChild(expEl);
   }
 
   body.appendChild(metaStack);
@@ -5852,6 +5899,8 @@ function clearFilters() {
   if ($('hasCouponOrDelDiscountOnly')) $('hasCouponOrDelDiscountOnly').checked = false;
   if ($('lowStockOnly')) $('lowStockOnly').checked = false;
   if ($('hasUnitPriceOnly')) $('hasUnitPriceOnly').checked = false;
+  state.activePresetId = '';
+  renderQuickPresets();
   syncFiltersFromInputs();
 }
 
@@ -6641,6 +6690,7 @@ async function init() {
       else if (action === 'amazing') loadAmazing();
       else if (action === 'stores') loadStores();
       else if (action === 'party') openPartyModal();
+      else if (action === 'campaigns') openCampaignsModal();
       else if (action === 'search') {
         $('searchInput')?.focus();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -7140,6 +7190,7 @@ async function init() {
   }
 
   initDiscountAlerts(params);
+  initV37Features();
 }
 
 /* ---------- Party & Gathering Calculator ---------- */
@@ -7876,9 +7927,8 @@ function openPartyModal() {
 
 const ALERT_CONFIG_KEY = 'takhfif:discountAlerts:v1';
 const ALERT_META_KEY = 'takhfif:discountAlertsMeta:v1';
-const ALERT_SUPPORTED_SITES = ['okala', 'digikala', 'jet'];
+const ALERT_SUPPORTED_SITES = ['okala', 'digikala', 'jet', 'snapp', 'basalam'];
 const ALERT_DEDUPE_TTL_MS = 6 * 60 * 60 * 1000;
-const ALERT_MIN_COOLDOWN_MS = 25 * 60 * 1000;
 
 const ALERT_CATEGORY_KEYWORDS = [
   ['dairy', ['شیر', 'ماست', 'پنیر', 'کره', 'خامه', 'دوغ', 'کشک', 'پروبیوتیک', 'لبنی']],
@@ -7907,6 +7957,20 @@ function normalizeAlertText(raw) {
     .trim();
 }
 
+function parseAlertKeywords(raw) {
+  const parts = Array.isArray(raw) ? raw : String(raw || '').split(/[,،;\n]+/);
+  return [...new Set(parts.map((s) => normalizeAlertText(s)).filter((s) => s.length >= 2))].slice(0, 20);
+}
+
+function isQuietHoursNow(cfg) {
+  if (!cfg?.quietEnabled) return false;
+  const start = Math.max(0, Math.min(23, Number(cfg.quietStartHour) || 23));
+  const end = Math.max(0, Math.min(23, Number(cfg.quietEndHour) || 8));
+  if (start === end) return false;
+  const hour = new Date().getHours();
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
 function detectAlertCategoryId(title) {
   const norm = normalizeAlertText(title);
   if (!norm) return '';
@@ -7923,6 +7987,10 @@ function defaultAlertConfig() {
     intervalMinutes: 30,
     sites: ['okala', 'digikala', 'jet'],
     categories: [],
+    keywords: [],
+    quietEnabled: false,
+    quietStartHour: 23,
+    quietEndHour: 8,
   };
 }
 
@@ -7939,12 +8007,18 @@ function normalizeAlertConfig(raw) {
   const categories = Array.isArray(raw.categories)
     ? [...new Set(raw.categories.map((c) => String(c || '').trim()).filter((c) => validCatIds.has(c)))]
     : [];
+  const quietStartHour = Number.isFinite(Number(raw.quietStartHour)) ? Math.max(0, Math.min(23, Number(raw.quietStartHour))) : 23;
+  const quietEndHour = Number.isFinite(Number(raw.quietEndHour)) ? Math.max(0, Math.min(23, Number(raw.quietEndHour))) : 8;
   return {
     enabled: Boolean(raw.enabled),
     minDiscount,
     intervalMinutes,
     sites: sites.length ? sites : ['okala', 'digikala', 'jet'],
     categories,
+    keywords: parseAlertKeywords(raw.keywords),
+    quietEnabled: Boolean(raw.quietEnabled),
+    quietStartHour,
+    quietEndHour,
   };
 }
 
@@ -7988,6 +8062,85 @@ function hasAlertNotificationPermission() {
   return typeof Notification !== 'undefined' && Notification.permission === 'granted';
 }
 
+function formatAlertTime(ts) {
+  const n = Number(ts) || 0;
+  if (!n) return 'هنوز انجام نشده';
+  try {
+    return new Date(n).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function renderNativeAlertDiag(rawOverride) {
+  const diagEl = $('alertDiagText');
+  const batteryBtn = $('alertBatteryBtn');
+  if (!diagEl && !batteryBtn) return;
+  if (!isNativeAndroid() || typeof window.TakhfifNative?.getDiscountAlertStatus !== 'function') {
+    if (diagEl) diagEl.hidden = true;
+    if (batteryBtn) batteryBtn.classList.add('hidden');
+    return;
+  }
+  let status = null;
+  try {
+    const raw = typeof rawOverride === 'string' ? rawOverride : window.TakhfifNative.getDiscountAlertStatus();
+    status = raw ? JSON.parse(raw) : null;
+  } catch {
+    status = null;
+  }
+  if (!status) {
+    if (diagEl) diagEl.hidden = true;
+    return;
+  }
+
+  if (batteryBtn) {
+    const exempt = Boolean(status.ignoringBattery);
+    batteryBtn.classList.toggle('hidden', exempt);
+  }
+
+  if (!diagEl) return;
+  const reasonMap = {
+    ok: 'اعلان ارسال شد',
+    cooldown: 'منتظر پایان فاصله زمانی',
+    quiet_hours: 'در حال حاضر ساعات سکوت است',
+    no_matches: 'تخفیفی بالای درصد انتخابی پیدا نشد',
+    all_seen: 'تخفیف جدیدی نسبت به اعلان قبلی نبود',
+    no_permission: 'مجوز اعلان داده نشده',
+    notify_failed: 'ارسال اعلان ناموفق بود',
+    disabled: 'بررسی خودکار خاموش است',
+  };
+  const parts = [];
+  if (status.lastCheckAt) {
+    parts.push(`آخرین بررسی پس‌زمینه: ${formatAlertTime(status.lastCheckAt)}`);
+  } else {
+    parts.push('آخرین بررسی پس‌زمینه: هنوز اجرا نشده');
+  }
+  if (status.enabled && status.nextRunAt) {
+    parts.push(`بررسی بعدی: ${formatAlertTime(status.nextRunAt)}`);
+  }
+  if (status.watchlistCount > 0) {
+    parts.push(`علاقه‌مندی تحت‌نظر: ${faNum(status.watchlistCount)} مورد`);
+  }
+  if (status.reason && reasonMap[status.reason]) {
+    parts.push(`نتیجه: ${reasonMap[status.reason]}`);
+  }
+  if (status.sites && typeof status.sites === 'object') {
+    const siteSummaries = [];
+    for (const key of ['okala', 'digikala', 'jet', 'snapp', 'basalam']) {
+      const s = status.sites[key];
+      if (!s) continue;
+      const label = SITE_NAMES[key] || key;
+      siteSummaries.push(s.ok ? `${label}: ${faNum(s.found || 0)} مورد` : `${label}: خطا (${s.error || s.status || 'شبکه'})`);
+    }
+    if (siteSummaries.length) parts.push(siteSummaries.join(' · '));
+  }
+  if (!status.ignoringBattery && status.enabled) {
+    parts.push('توصیه: برای جلوگیری از توقف در گوشی، «اجرای دائم (باتری)» را بزنید.');
+  }
+  diagEl.textContent = parts.join(' | ');
+  diagEl.hidden = false;
+}
+
 function updateAlertPermStatusText() {
   const el = $('alertPermStatus');
   const btn = $('alertRequestPermBtn');
@@ -7995,9 +8148,10 @@ function updateAlertPermStatusText() {
   if (isNativeAndroid()) {
     const ok = hasAlertNotificationPermission();
     el.textContent = ok
-      ? 'مجوز اعلان فعال است (بررسی در پس‌زمینه اندروید انجام می‌شود)'
+      ? 'مجوز اعلان فعال است (بررسی پس‌زمینه با AlarmManager + JobScheduler)'
       : 'برای دریافت اعلان در پس‌زمینه، مجوز اعلان را تأیید کنید';
     if (btn) btn.classList.toggle('hidden', ok);
+    renderNativeAlertDiag();
     return;
   }
   if (typeof Notification === 'undefined') {
@@ -8015,6 +8169,7 @@ function updateAlertPermStatusText() {
     el.textContent = 'برای دریافت اعلان، دسترسی نوتیفیکیشن را فعال کنید';
     if (btn) btn.classList.remove('hidden');
   }
+  renderNativeAlertDiag();
 }
 
 async function requestAlertPermission() {
@@ -8040,16 +8195,78 @@ async function requestAlertPermission() {
   }
 }
 
+function renderInstalledStoreApps() {
+  const card = $('installedAppsCard');
+  const list = $('installedAppsList');
+  if (!card || !list) return;
+  if (!isNativeAndroid() || typeof window.TakhfifNative?.getInstalledStoreApps !== 'function') {
+    card.hidden = true;
+    return;
+  }
+  try {
+    const raw = window.TakhfifNative.getInstalledStoreApps();
+    const map = raw ? JSON.parse(raw) : null;
+    if (!map || typeof map !== 'object') {
+      card.hidden = true;
+      return;
+    }
+    const order = ['digikala', 'jet', 'okala', 'snapp', 'snappfood', 'basalam'];
+    list.innerHTML = order
+      .map((key) => {
+        const info = map[key] || {};
+        const name = SITE_NAMES[key] || key;
+        const ok = Boolean(info.installed);
+        return `
+          <div class="installed-app-row">
+            <strong>${escapeHtml(name)}</strong>
+            <span class="installed-app-state ${ok ? 'ok' : 'browser'}">${ok ? 'مستقیم در اپ' : 'در مرورگر'}</span>
+          </div>
+        `;
+      })
+      .join('');
+    card.hidden = false;
+  } catch {
+    card.hidden = true;
+  }
+}
+
+function populateQuietHourSelects() {
+  for (const id of ['alertQuietStart', 'alertQuietEnd']) {
+    const sel = $(id);
+    if (!sel || sel.options.length > 0) continue;
+    for (let h = 0; h < 24; h++) {
+      const opt = document.createElement('option');
+      opt.value = String(h);
+      opt.textContent = `${faNum(String(h).padStart(2, '0'))}:۰۰`;
+      sel.appendChild(opt);
+    }
+  }
+}
+
 function syncAlertConfigToNative(cfgOverride) {
   if (!isNativeAndroid() || typeof window.TakhfifNative?.configureDiscountAlerts !== 'function') return;
   const cfg = normalizeAlertConfig(cfgOverride || loadAlertConfig());
   const addr = state.app?.address || {};
+  const watchlist = (state.favorites || [])
+    .filter((f) => Number(f?.targetPrice) > 0)
+    .slice(0, 40)
+    .map((f) => ({
+      id: String(f.id || ''),
+      site: String(f.site || ''),
+      title: String(f.title || ''),
+      targetPrice: Math.round(Number(f.targetPrice)),
+    }));
   const payload = {
     enabled: cfg.enabled,
     minDiscount: cfg.minDiscount,
     intervalMinutes: cfg.intervalMinutes,
     sites: cfg.sites,
     categories: cfg.categories,
+    keywords: cfg.keywords,
+    quietEnabled: cfg.quietEnabled,
+    quietStartHour: cfg.quietStartHour,
+    quietEndHour: cfg.quietEndHour,
+    watchlist,
     lat: Number.isFinite(Number(addr.lat)) ? Number(addr.lat) : 35.7574525,
     lon: Number.isFinite(Number(addr.lon)) ? Number(addr.lon) : 51.409882,
   };
@@ -8057,6 +8274,22 @@ function syncAlertConfigToNative(cfgOverride) {
     window.TakhfifNative.configureDiscountAlerts(JSON.stringify(payload));
   } catch {
     // ignore native sync errors
+  }
+}
+
+function pushDealsToNativeWidget(offers) {
+  if (!isNativeAndroid() || typeof window.TakhfifNative?.updateWidgetDeals !== 'function') return;
+  if (!Array.isArray(offers) || !offers.length) return;
+  const top = [...offers]
+    .filter((o) => o && o.title && Number(o.discountPct) > 0)
+    .sort((a, b) => Number(b.discountPct) - Number(a.discountPct))
+    .slice(0, 4)
+    .map((o) => ({ title: o.title, site: o.site, discountPct: Math.round(Number(o.discountPct)) }));
+  if (!top.length) return;
+  try {
+    window.TakhfifNative.updateWidgetDeals(JSON.stringify(top));
+  } catch {
+    // ignore
   }
 }
 
@@ -8075,15 +8308,28 @@ function scheduleWebAlertLoop(cfgOverride) {
 }
 
 function renderAlertSettings() {
+  populateQuietHourSelects();
   const cfg = loadAlertConfig();
   const enabledEl = $('alertEnabledToggle');
   const rangeEl = $('alertMinDiscount');
   const valEl = $('alertMinDiscountValue');
   const intervalEl = $('alertIntervalSelect');
+  const kwEl = $('alertKeywordsInput');
+  const quietToggle = $('alertQuietToggle');
+  const quietRow = $('alertQuietHoursRow');
+  const quietStart = $('alertQuietStart');
+  const quietEnd = $('alertQuietEnd');
+
   if (enabledEl) enabledEl.checked = !!cfg.enabled;
   if (rangeEl) rangeEl.value = String(cfg.minDiscount);
   if (valEl) valEl.textContent = `${faNum(cfg.minDiscount)}٪`;
   if (intervalEl) intervalEl.value = String(cfg.intervalMinutes);
+  if (kwEl) kwEl.value = (cfg.keywords || []).join('، ');
+  if (quietToggle) quietToggle.checked = !!cfg.quietEnabled;
+  if (quietRow) quietRow.classList.toggle('hidden', !cfg.quietEnabled);
+  if (quietStart) quietStart.value = String(cfg.quietStartHour);
+  if (quietEnd) quietEnd.value = String(cfg.quietEndHour);
+
   document.querySelectorAll('#alertSiteChecks input[type="checkbox"]').forEach((cb) => {
     cb.checked = cfg.sites.includes(cb.value);
   });
@@ -8113,6 +8359,7 @@ function renderAlertSettings() {
     }
   }
   updateAlertPermStatusText();
+  renderInstalledStoreApps();
 }
 
 function setAlertStatus(msg) {
@@ -8201,7 +8448,8 @@ async function runDiscountAlertCheck({ manual = false } = {}) {
   const cfg = loadAlertConfig();
   const meta = loadAlertMeta();
   const now = Date.now();
-  if (!manual && (!cfg.enabled || now - meta.lastNotifyAt < ALERT_MIN_COOLDOWN_MS)) return;
+  const cooldownMs = Math.max(10, Math.min(25, cfg.intervalMinutes - 3)) * 60 * 1000;
+  if (!manual && (!cfg.enabled || isQuietHoursNow(cfg) || now - meta.lastNotifyAt < cooldownMs)) return;
 
   alertChecking = true;
   const btn = $('alertCheckNowBtn');
@@ -8219,11 +8467,18 @@ async function runDiscountAlertCheck({ manual = false } = {}) {
         }
       }
     }
+    pushDealsToNativeWidget(flatOffers);
 
     const withCat = flatOffers.map((o) => ({ ...o, categoryId: detectAlertCategoryId(o.title) }));
-    const matched = cfg.categories.length
+    const catMatched = cfg.categories.length
       ? withCat.filter((o) => cfg.categories.includes(o.categoryId))
       : withCat;
+    const matched = cfg.keywords.length
+      ? catMatched.filter((o) => {
+          const normTitle = normalizeAlertText(o.title);
+          return cfg.keywords.some((kw) => normTitle.includes(kw));
+        })
+      : catMatched;
 
     const fresh = manual
       ? matched
@@ -8311,6 +8566,7 @@ function parseAlertPayloadFromRaw(raw) {
       categories,
       category: String(obj.category || '').trim(),
       storeCounts: obj.storeCounts && typeof obj.storeCounts === 'object' ? obj.storeCounts : {},
+      targetHitsCount: Math.max(0, Number(obj.targetHitsCount) || 0),
       sampleTitle: String(obj.sampleTitle || '').trim(),
     };
   } catch {
@@ -8331,8 +8587,13 @@ function showDiscountAlertConfirm(rawPayload) {
   if (summaryEl) {
     const heading = payload.count > 0
       ? `${faNum(payload.count)} تخفیف ویژه بالای ${faNum(payload.minDiscount)}٪`
-      : `تخفیف‌های بالای ${faNum(payload.minDiscount)}٪`;
+      : payload.targetHitsCount > 0
+        ? `${faNum(payload.targetHitsCount)} کالای علاقه‌مندی به قیمت هدف رسید`
+        : `تخفیف‌های بالای ${faNum(payload.minDiscount)}٪`;
     const subParts = [];
+    if (payload.count > 0 && payload.targetHitsCount > 0) {
+      subParts.push(`${faNum(payload.targetHitsCount)} کالای علاقه‌مندی به قیمت هدف رسید`);
+    }
     if (payload.maxDiscount > 0) subParts.push(`بیشترین تخفیف: ${faNum(payload.maxDiscount)}٪`);
     if (payload.sampleTitle) subParts.push(`نمونه: ${payload.sampleTitle.slice(0, 52)}`);
     summaryEl.innerHTML = `<strong>${escapeHtml(heading)}</strong>${
@@ -8354,6 +8615,7 @@ function showDiscountAlertConfirm(rawPayload) {
       <div class="alert-filter-row"><span>حداقل درصد تخفیف</span><strong>${faNum(payload.minDiscount)}٪</strong></div>
       <div class="alert-filter-row"><span>فروشگاه‌ها</span><strong>${escapeHtml(siteLabel || 'اکالا، دیجی‌کالا')}</strong></div>
       <div class="alert-filter-row"><span>دسته‌بندی</span><strong>${escapeHtml(catLabels || 'همه دسته‌بندی‌ها')}</strong></div>
+      ${payload.targetHitsCount > 0 ? `<div class="alert-filter-row"><span>رسیده به قیمت هدف</span><strong>${faNum(payload.targetHitsCount)} کالا</strong></div>` : ''}
     `;
   }
 
@@ -8446,11 +8708,59 @@ function bindDiscountAlertEvents() {
     });
   });
 
+  $('alertKeywordsInput')?.addEventListener('change', (e) => {
+    const cfg = loadAlertConfig();
+    cfg.keywords = parseAlertKeywords(e.target.value);
+    saveAlertConfig(cfg);
+  });
+
+  $('alertQuietToggle')?.addEventListener('change', (e) => {
+    const cfg = loadAlertConfig();
+    cfg.quietEnabled = !!e.target.checked;
+    saveAlertConfig(cfg);
+    const quietRow = $('alertQuietHoursRow');
+    if (quietRow) quietRow.classList.toggle('hidden', !cfg.quietEnabled);
+  });
+
+  $('alertQuietStart')?.addEventListener('change', (e) => {
+    const cfg = loadAlertConfig();
+    cfg.quietStartHour = Number(e.target.value) || 0;
+    saveAlertConfig(cfg);
+  });
+
+  $('alertQuietEnd')?.addEventListener('change', (e) => {
+    const cfg = loadAlertConfig();
+    cfg.quietEndHour = Number(e.target.value) || 0;
+    saveAlertConfig(cfg);
+  });
+
   $('alertRequestPermBtn')?.addEventListener('click', () => {
     requestAlertPermission();
   });
 
+  $('alertBatteryBtn')?.addEventListener('click', () => {
+    if (isNativeAndroid() && typeof window.TakhfifNative?.openBatteryOptimizationSettings === 'function') {
+      window.TakhfifNative.openBatteryOptimizationSettings();
+    }
+  });
+
   $('alertCheckNowBtn')?.addEventListener('click', () => {
+    if (
+      isNativeAndroid() &&
+      typeof window.TakhfifNative?.runDiscountAlertCheckNow === 'function' &&
+      typeof window.TakhfifNative?.getDiscountAlertStatus === 'function'
+    ) {
+      const btn = $('alertCheckNowBtn');
+      if (btn) btn.disabled = true;
+      setAlertStatus('در حال تست سرویس پس‌زمینه اندروید…');
+      try {
+        window.TakhfifNative.runDiscountAlertCheckNow();
+      } catch {
+        if (btn) btn.disabled = false;
+        runDiscountAlertCheck({ manual: true });
+      }
+      return;
+    }
     runDiscountAlertCheck({ manual: true });
   });
 
@@ -8466,6 +8776,30 @@ function bindDiscountAlertEvents() {
     updateAlertPermStatusText();
     showToast(granted ? 'مجوز اعلان فعال شد' : 'مجوز اعلان تأیید نشد');
     if (granted) syncAlertConfigToNative();
+    renderNativeAlertDiag();
+  };
+
+  window.__takhfifOnAlertStatus = (rawStatus) => {
+    const btn = $('alertCheckNowBtn');
+    if (btn) btn.disabled = false;
+    renderNativeAlertDiag(rawStatus);
+    try {
+      const st = typeof rawStatus === 'string' ? JSON.parse(rawStatus) : rawStatus;
+      if (st?.reason === 'ok') {
+        const targetNote = st.targetHitsCount > 0 ? ` (${faNum(st.targetHitsCount)} مورد قیمت هدف)` : '';
+        setAlertStatus(`تست موفق بود: ${faNum(st.freshCount || 0)} تخفیف پیدا شد${targetNote} و اعلان ارسال شد.`);
+      } else if (st?.reason === 'quiet_hours') {
+        setAlertStatus('در حال حاضر ساعات سکوت فعال است؛ اعلان در این بازه ارسال نمی‌شود.');
+      } else if (st?.reason === 'no_permission') {
+        setAlertStatus('مجوز اعلان برای برنامه فعال نیست؛ روی «مجوز اعلان» بزنید.');
+      } else if (st?.reason === 'no_matches') {
+        setAlertStatus('در تست پس‌زمینه، تخفیفی بالای درصد انتخابی پیدا نشد.');
+      } else if (st?.reason === 'notify_failed') {
+        setAlertStatus('اعلان توسط سیستم اندروید نمایش داده نشد (تنظیمات اعلان گوشی را بررسی کنید).');
+      }
+    } catch {
+      // ignore
+    }
   };
 
   window.__takhfifOnDiscountAlert = (rawPayload) => {
@@ -8532,4 +8866,759 @@ function initDiscountAlerts(urlParams) {
   }
 }
 
+/* ==========================================================================
+ * v3.7.0 Features:
+ *  5) Smart Unit-Price Substitution Suggestions (in Cart)
+ *  6) Quick-Filter Presets Rail
+ *  7) Offline Cached Deals Mode (for weak signal inside supermarkets)
+ *  8) Seasonal Campaigns & Deals Calendar (Persian calendar + history)
+ * ========================================================================== */
+
+const OFFLINE_DEALS_KEY = 'takhfif:offlineDeals:v1';
+const OFFLINE_MAX_GROUPS = 90;
+const CAMPAIGN_REMINDERS_KEY = 'takhfif:campaignReminders:v1';
+
+/* ---------- 5. Unit-Price Substitutions ---------- */
+
+const CLIENT_UNIT_STOPWORDS = new Set([
+  'و', 'با', 'در', 'از', 'به', 'برای', 'مدل', 'بسته', 'نوع', 'یک', 'تک', 'پک',
+  'عدد', 'عددی', 'تایی', 'گرم', 'گرمی', 'کیلو', 'کیلوگرم', 'کیلوگرمی', 'کیلویی',
+  'لیتر', 'لیتری', 'میلی', 'میلیلیتر', 'میلیلیتری', 'سیسی', 'برگ', 'برگی', 'مقدار',
+  'kg', 'gr', 'g', 'ml', 'cc', 'l', 'x',
+]);
+
+function clientAsciiDigits(text) {
+  return String(text || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+function computeClientUnitPrice(title, finalPrice) {
+  const price = Number(finalPrice);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const norm = clientAsciiDigits(title)
+    .replace(/[يئ]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\u200c\u200f\u200e]/g, ' ')
+    .replace(/(?<![\d/])([1-9])\s*\/\s*([1-9])(?![\d/])/g, (_, a, b) => {
+      const val = Number(a) / Number(b);
+      return Number.isFinite(val) ? String(val) : `${a}/${b}`;
+    })
+    .replace(/نیم\s*(کیلو|لیتر)/g, '0.5 $1');
+
+  const packMatch = norm.match(/(?:بسته|پک|کارتن|جعبه|باکس)?\s*(\d{1,2})\s*(?:عددی|تایی|x|×|\*)\s*(?=\d+(?:\.\d+)?\s*(?:کیلوگرم(?:ی)?|کیلو(?:یی)?|گرم(?:ی)?|میلی\s*لیتر(?:ی)?|لیتر(?:ی)?|سی\s*سی|kg|gr|g|ml|cc|l)(?=$|[^\p{L}\p{N}]))/iu);
+  const packMult = packMatch ? Math.min(48, Math.max(1, Number(packMatch[1]))) : 1;
+
+  const patterns = [
+    { re: /(\d+(?:\.\d+)?)\s*(کیلوگرم(?:ی)?|کیلو(?:یی)?|kg)(?=$|[^\p{L}\p{N}])/iu, mult: 1, base: 'کیلو', label: 'هر کیلو' },
+    { re: /(\d+(?:\.\d+)?)\s*(گرم(?:ی)?|gr|g)(?=$|[^\p{L}\p{N}])/iu, mult: 0.001, base: 'کیلو', label: 'هر کیلو' },
+    { re: /(\d+(?:\.\d+)?)\s*(میلی\s*لیتر(?:ی)?|ml|سی\s*سی|cc)(?=$|[^\p{L}\p{N}])/iu, mult: 0.001, base: 'لیتر', label: 'هر لیتر' },
+    { re: /(\d+(?:\.\d+)?)\s*(لیتر(?:ی)?|l)(?=$|[^\p{L}\p{N}])/iu, mult: 1, base: 'لیتر', label: 'هر لیتر' },
+    { re: /(\d+(?:\.\d+)?)\s*(عدد(?:ی)?|تایی|برگ(?:ی)?)(?=$|[^\p{L}\p{N}])/iu, mult: 1, base: 'عدد', label: 'هر عدد' },
+  ];
+
+  for (const { re, mult, base, label } of patterns) {
+    const m = norm.match(re);
+    if (!m) continue;
+    const rawNum = Number(m[1]);
+    if (!Number.isFinite(rawNum) || rawNum <= 0) continue;
+    const effMult = base === 'عدد' ? 1 : packMult;
+    const totalBase = rawNum * mult * effMult;
+    if ((base === 'کیلو' || base === 'لیتر') && (totalBase < 0.01 || totalBase > 100)) continue;
+    if (base === 'عدد' && (totalBase < 2 || totalBase > 500)) continue;
+    const pricePerUnit = Math.round(price / totalBase);
+    if (!Number.isFinite(pricePerUnit) || pricePerUnit <= 0) continue;
+    const unitText = base === 'عدد' ? 'عدد' : m[2].replace(/\s+/g, ' ').trim();
+    return {
+      totalBase,
+      baseUnit: base,
+      pricePerUnit,
+      label,
+      measureText: effMult > 1 ? `${effMult}×${rawNum} ${unitText}` : `${rawNum} ${unitText}`,
+    };
+  }
+  return null;
+}
+
+function extractCoreProductTokens(title) {
+  const norm = clientAsciiDigits(title)
+    .replace(/[يئ]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/[\u200c\u200f\u200e]/g, ' ')
+    .replace(/(\d+(?:\.\d+)?)\s*([\p{L}]+)/gu, '$1 $2')
+    .replace(/([\p{L}]+)\s*(\d+(?:\.\d+)?)/gu, '$1 $2')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase();
+  const tokens = [];
+  for (const t of norm.split(' ')) {
+    if (!t || t.length < 2) continue;
+    if (/^\d+(?:\.\d+)?$/.test(t)) continue;
+    if (CLIENT_UNIT_STOPWORDS.has(t)) continue;
+    tokens.push(t);
+  }
+  return new Set(tokens);
+}
+
+function findUnitPriceSubstitutions(pendingItems) {
+  if (!Array.isArray(pendingItems) || !pendingItems.length) return [];
+
+  // Pool offers from live loaded groups + offline snapshot
+  const pool = [];
+  const seenKeys = new Set();
+  const pushOffer = (offer) => {
+    if (!offer || !offer.title || !(Number(offer.final) > 0)) return;
+    const key = `${offer.site}||${offer.shop || ''}||${offer.title}||${offer.final}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    const up = computeClientUnitPrice(offer.title, offer.final);
+    if (!up) return;
+    pool.push({
+      ...offer,
+      final: Number(offer.final),
+      unitPrice: up,
+      coreTokens: extractCoreProductTokens(offer.title),
+    });
+  };
+
+  for (const g of state.loadedGroups || []) {
+    if (Array.isArray(g?.offers)) g.offers.forEach(pushOffer);
+  }
+  const snap = readOfflineDealsSnapshot();
+  if (Array.isArray(snap?.groups)) {
+    for (const g of snap.groups) {
+      if (Array.isArray(g?.offers)) g.offers.forEach(pushOffer);
+    }
+  }
+  if (!pool.length) return [];
+
+  const suggestions = [];
+  for (const item of pendingItems) {
+    const curUnit = computeClientUnitPrice(item.title, item.price);
+    if (!curUnit) continue;
+    const curTokens = extractCoreProductTokens(item.title);
+    if (curTokens.size < 2) continue;
+
+    let best = null;
+    for (const cand of pool) {
+      if (cand.unitPrice.baseUnit !== curUnit.baseUnit) continue;
+      if (cand.title === item.title && cand.site === item.site && String(cand.shop || '') === String(item.shop || '')) continue;
+      // Must be at least 8% cheaper per unit
+      const savingPct = Math.round(((curUnit.pricePerUnit - cand.unitPrice.pricePerUnit) / curUnit.pricePerUnit) * 100);
+      if (savingPct < 8) continue;
+
+      let shared = 0;
+      for (const tok of curTokens) {
+        if (cand.coreTokens.has(tok)) shared++;
+      }
+      if (shared < 2) continue;
+      const minSize = Math.min(curTokens.size, cand.coreTokens.size);
+      const overlap = shared / Math.max(1, minSize);
+      if (overlap < 0.6) continue;
+
+      if (!best || savingPct > best.savingPct || (savingPct === best.savingPct && overlap > best.overlap)) {
+        best = { item, curUnit, cand, savingPct, overlap };
+      }
+    }
+    if (best) suggestions.push(best);
+  }
+  return suggestions.sort((a, b) => b.savingPct - a.savingPct).slice(0, 4);
+}
+
+function renderUnitPriceSubstitutions() {
+  const box = $('unitSubBox');
+  if (!box) return;
+  const pending = state.cart.filter((c) => !c.checked);
+  const subs = findUnitPriceSubstitutions(pending);
+  if (!subs.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="unit-sub-head">
+      <span>${icon('scale', 15)} پیشنهاد جایگزین به‌صرفه‌تر (بر اساس قیمت واحد)</span>
+      <span>${faNum(subs.length)} پیشنهاد</span>
+    </div>
+    <div class="unit-sub-list">
+      ${subs
+        .map((s, idx) => {
+          const packHint =
+            Math.abs(s.cand.unitPrice.totalBase - s.curUnit.totalBase) > 0.01
+              ? `${s.curUnit.measureText} ← ${s.cand.unitPrice.measureText}`
+              : `${SITE_NAMES[s.cand.site] || s.cand.site}`;
+          return `
+            <div class="unit-sub-row">
+              <div class="unit-sub-info">
+                <span class="unit-sub-current">به‌جای: ${escapeHtml(s.item.title)} (${escapeHtml(s.curUnit.label)}: ${fmt(s.curUnit.pricePerUnit)} تومان)</span>
+                <span class="unit-sub-target">${escapeHtml(s.cand.title)}</span>
+                <div class="unit-sub-meta">
+                  <span class="unit-sub-saving">${faNum(s.savingPct)}٪ به‌صرفه‌تر</span>
+                  <span>${escapeHtml(s.cand.unitPrice.label)}: ${fmt(s.cand.unitPrice.pricePerUnit)} تومان</span>
+                  <span>· ${fmt(s.cand.final)} تومان</span>
+                  <span>· ${escapeHtml(packHint)}</span>
+                </div>
+              </div>
+              <button type="button" class="btn primary btn-sm" data-sub-idx="${idx}">جایگزین در سبد</button>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+
+  box.querySelectorAll('[data-sub-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = subs[Number(btn.dataset.subIdx)];
+      if (!s) return;
+      const idx = state.cart.findIndex((c) => c.id === s.item.id);
+      if (idx === -1) return;
+      const existing = state.cart[idx];
+      const nextId = s.cand.id || `${s.cand.site}:${s.cand.shop || ''}:${s.cand.title}`;
+      state.cart[idx] = {
+        ...existing,
+        id: nextId,
+        title: s.cand.title,
+        site: s.cand.site,
+        shop: s.cand.shop || '',
+        price: s.cand.final,
+        oldPrice: s.cand.price || s.cand.oldPrice || s.cand.final,
+        discountPct: s.cand.discountPct || 0,
+        url: s.cand.url || existing.url,
+        image: s.cand.image || existing.image,
+        deliveryFee: s.cand.deliveryFee ?? null,
+        deliveryTime: s.cand.deliveryTime ?? null,
+        deliveryTimeText: s.cand.deliveryTimeText || '',
+        isAmazing: !!s.cand.isAmazing,
+      };
+      saveJson(CART_KEY, state.cart);
+      updateCounts();
+      renderCart();
+      showToast(`با گزینه ${faNum(s.savingPct)}٪ به‌صرفه‌تر جایگزین شد`);
+    });
+  });
+}
+
+/* ---------- 6. Quick-Filter Presets Rail ---------- */
+
+const QUICK_PRESETS = [
+  { id: 'breakfast_eco', label: 'صبحانه اقتصادی', icon: 'breakfast', categoryId: 'breakfast', minDiscount: 15, realOnly: true, sort: 'unit_price' },
+  { id: 'protein_hot', label: 'پروتئین پرتخفیف', icon: 'protein', categoryId: 'protein', minDiscount: 20, realOnly: true, sort: 'discount' },
+  { id: 'cleaning_real', label: 'شوینده‌های واقعی', icon: 'cleaning', categoryId: 'cleaning', minDiscount: 20, realOnly: true, sort: 'unit_price' },
+  { id: 'dairy_value', label: 'لبنیات به‌صرفه', icon: 'dairy', categoryId: 'dairy', minDiscount: 15, realOnly: false, sort: 'unit_price' },
+  { id: 'coffee_tea', label: 'قهوه و چای', icon: 'drinks', query: 'قهوه چای', minDiscount: 15, realOnly: true, sort: 'discount' },
+  { id: 'hot_50', label: 'تخفیف ۵۰٪+', icon: 'flame', mode: 'deals', minDiscount: 50, realOnly: true, sort: 'discount' },
+];
+
+function renderQuickPresets() {
+  const rail = $('presetRail');
+  if (!rail) return;
+  const activeId = state.activePresetId || '';
+  const chipsHtml = QUICK_PRESETS.map(
+    (p) => `
+      <button type="button" class="preset-chip${activeId === p.id ? ' active' : ''}" data-preset-id="${p.id}" aria-pressed="${activeId === p.id ? 'true' : 'false'}">
+        ${icon(p.icon, 13)}
+        <span>${escapeHtml(p.label)}</span>
+      </button>
+    `,
+  ).join('');
+  const campBtn = `
+    <button type="button" class="preset-chip preset-campaign-chip" id="openCampaignsChip">
+      ${icon('sparkles', 13)}
+      <span>تقویم کمپین‌ها</span>
+    </button>
+  `;
+  rail.innerHTML = chipsHtml + campBtn;
+
+  rail.querySelectorAll('[data-preset-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = QUICK_PRESETS.find((x) => x.id === btn.dataset.presetId);
+      if (preset) applyQuickPreset(preset);
+    });
+  });
+  $('openCampaignsChip')?.addEventListener('click', openCampaignsModal);
+}
+
+async function applyQuickPreset(preset) {
+  if (state.activePresetId === preset.id) {
+    state.activePresetId = '';
+    clearFilters();
+    renderQuickPresets();
+    showToast('پریست فیلتر غیرفعال شد');
+    return;
+  }
+  state.activePresetId = preset.id;
+  if ($('minDiscount')) $('minDiscount').value = String(preset.minDiscount || 0);
+  if ($('realDiscountOnly')) $('realDiscountOnly').checked = !!preset.realOnly;
+  if ($('freeDeliveryOnly')) $('freeDeliveryOnly').checked = false;
+  if ($('amazingOnly')) $('amazingOnly').checked = false;
+  if ($('hasCouponOrDelDiscountOnly')) $('hasCouponOrDelDiscountOnly').checked = false;
+  if ($('lowStockOnly')) $('lowStockOnly').checked = false;
+  if ($('hasUnitPriceOnly')) $('hasUnitPriceOnly').checked = preset.sort === 'unit_price';
+  if (preset.sort) {
+    state.sort = preset.sort;
+    renderSortChips();
+  }
+  renderQuickPresets();
+  syncFiltersFromInputs();
+  showToast(`پریست «${preset.label}» اعمال شد`);
+
+  if (preset.categoryId) {
+    const cats = state.app?.categories?.length ? state.app.categories : FALLBACK_CATEGORIES;
+    const cat = cats.find((c) => c.id === preset.categoryId);
+    if (cat) {
+      await loadCategory(cat);
+      return;
+    }
+  }
+  if (preset.query) {
+    if ($('searchInput')) $('searchInput').value = preset.query;
+    await doSearch(preset.query);
+    return;
+  }
+  await loadDeals();
+}
+
+/* ---------- 7. Offline Cached Deals Mode ---------- */
+
+function readOfflineDealsSnapshot() {
+  const snap = loadJson(OFFLINE_DEALS_KEY, null);
+  if (!snap || !Array.isArray(snap.groups) || !snap.groups.length) return null;
+  return snap;
+}
+
+function saveOfflineDealsSnapshot(data) {
+  if (!data || !Array.isArray(data.groups) || !data.groups.length) return;
+  try {
+    const compactGroups = data.groups.slice(0, OFFLINE_MAX_GROUPS).map((g) => ({
+      key: g.key,
+      title: g.title,
+      image: g.image || '',
+      unitPrice: g.unitPrice || null,
+      doubleProfitScore: g.doubleProfitScore ?? null,
+      hasFakeDiscount: !!g.hasFakeDiscount,
+      best: g.best || null,
+      offers: Array.isArray(g.offers)
+        ? g.offers.slice(0, 4).map((o) => ({
+            id: o.id,
+            site: o.site,
+            shop: o.shop || '',
+            title: o.title,
+            price: o.price,
+            final: o.final,
+            discountPct: o.discountPct || 0,
+            url: o.url || '',
+            image: o.image || '',
+            deliveryFee: o.deliveryFee ?? null,
+            deliveryTime: o.deliveryTime ?? null,
+            deliveryTimeText: o.deliveryTimeText || '',
+            isAmazing: !!o.isAmazing,
+            isRealDiscount: o.isRealDiscount !== false,
+            remaining: o.remaining ?? null,
+            distanceKm: o.distanceKm ?? null,
+            coupons: Array.isArray(o.coupons) ? o.coupons.slice(0, 2) : [],
+            deliveryDiscount: o.deliveryDiscount || null,
+          }))
+        : [],
+    }));
+    const totalOffers = compactGroups.reduce((sum, g) => sum + (g.offers?.length || 0), 0);
+    const snap = {
+      at: Date.now(),
+      addressLabel: state.app?.address?.label || state.app?.address?.displayName || '',
+      title: data.title || 'پیشنهادهای ویژه',
+      groups: compactGroups,
+      totalOffers,
+    };
+    localStorage.setItem(OFFLINE_DEALS_KEY, JSON.stringify(snap));
+    renderOfflineCacheCard();
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+function formatOfflineTime(ts) {
+  if (!ts) return 'نامشخص';
+  try {
+    return new Date(ts).toLocaleString('fa-IR', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function renderOfflineCacheCard() {
+  const el = $('offlineCacheSummary');
+  const openBtn = $('openOfflineCacheBtn');
+  const clearBtn = $('clearOfflineCacheBtn');
+  if (!el) return;
+  const snap = readOfflineDealsSnapshot();
+  if (!snap) {
+    el.textContent = 'هنوز تخفیفی برای حالت آفلاین ذخیره نشده است. با باز کردن پیشنهادهای ویژه، آخرین لیست به‌صورت خودکار ذخیره می‌شود.';
+    if (openBtn) openBtn.disabled = true;
+    if (clearBtn) clearBtn.disabled = true;
+    return;
+  }
+  el.textContent = `${faNum(snap.totalOffers || snap.groups.length)} پیشنهاد از آخرین بازدید ذخیره شده (${formatOfflineTime(snap.at)})${
+    snap.addressLabel ? ` · ${snap.addressLabel}` : ''
+  }.`;
+  if (openBtn) openBtn.disabled = false;
+  if (clearBtn) clearBtn.disabled = false;
+}
+
+function updateOfflineBanner() {
+  const banner = $('offlineBanner');
+  const textEl = $('offlineBannerText');
+  if (!banner || !textEl) return;
+  const snap = readOfflineDealsSnapshot();
+  const show = !navigator.onLine || !!state.offlineMode;
+  banner.hidden = !show;
+  if (!show) return;
+  if (state.offlineMode && snap) {
+    textEl.textContent = `نمایش کش آفلاین (${faNum(snap.groups.length)} کالا · ذخیره‌شده ${formatOfflineTime(snap.at)}) — مناسب اینترنت ضعیف داخل فروشگاه.`;
+  } else if (!navigator.onLine && snap) {
+    textEl.textContent = `اتصال اینترنت قطع است. ${faNum(snap.totalOffers || snap.groups.length)} پیشنهاد آفلاین (${formatOfflineTime(snap.at)}) آماده مشاهده است.`;
+  } else {
+    textEl.textContent = 'اتصال اینترنت قطع است. پس از برقراری ارتباط، روی «تلاش مجدد» بزنید.';
+  }
+  const browseBtn = $('offlineBrowseBtn');
+  if (browseBtn) browseBtn.hidden = !snap || !!state.offlineMode;
+}
+
+function loadOfflineDealsMode(query = '', opts = {}) {
+  const snap = readOfflineDealsSnapshot();
+  if (!snap || !Array.isArray(snap.groups) || !snap.groups.length) {
+    if (!opts.auto) showToast('کش آفلاینی ذخیره نشده است');
+    return false;
+  }
+  const qNorm = String(query || '').trim().toLowerCase();
+  const filteredGroups = qNorm
+    ? snap.groups.filter((g) => String(g.title || '').toLowerCase().includes(qNorm))
+    : snap.groups;
+
+  state.offlineMode = true;
+  state.hasMore = false;
+  state.mode = qNorm ? 'search' : 'deals';
+  renderResults(
+    {
+      title: qNorm ? `کش آفلاین: «${qNorm}»` : `${snap.title || 'پیشنهادهای ویژه'} (کش آفلاین)`,
+      groups: filteredGroups,
+      page: 1,
+      hasMore: false,
+      updatedAt: snap.at,
+      errors: [],
+      notes: [],
+    },
+    { fromCache: true },
+  );
+  setCacheChip(`کش آفلاین · ${formatOfflineTime(snap.at)}`);
+  updateOfflineBanner();
+  if (!opts.auto) showToast(`${faNum(filteredGroups.length)} کالا از کش آفلاین نمایش داده شد`);
+  return true;
+}
+
+function bindOfflineControls() {
+  $('offlineBrowseBtn')?.addEventListener('click', () => {
+    loadOfflineDealsMode(currentSearchBoxQuery());
+  });
+  $('offlineRetryBtn')?.addEventListener('click', () => {
+    state.offlineMode = false;
+    updateOfflineBanner();
+    reloadCurrent(true);
+  });
+  $('openOfflineCacheBtn')?.addEventListener('click', () => {
+    closeModal('accountsModal');
+    loadOfflineDealsMode('');
+  });
+  $('clearOfflineCacheBtn')?.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(OFFLINE_DEALS_KEY);
+    } catch {
+      // ignore
+    }
+    renderOfflineCacheCard();
+    updateOfflineBanner();
+    showToast('کش آفلاین پاک شد');
+  });
+  window.addEventListener('online', () => {
+    updateOfflineBanner();
+    if (state.offlineMode) showToast('اینترنت وصل شد — برای قیمت‌های زنده روی «تلاش مجدد» بزنید');
+  });
+  window.addEventListener('offline', () => {
+    updateOfflineBanner();
+    showToast('اینترنت قطع شد؛ می‌توانید از کش آفلاین استفاده کنید');
+  });
+  renderOfflineCacheCard();
+  updateOfflineBanner();
+}
+
+/* ---------- 8. Seasonal Campaigns & Deals Calendar ---------- */
+
+const PERSIAN_MONTH_DAYS = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
+const PERSIAN_MONTH_NAMES = [
+  'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+  'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
+];
+
+const SEASONAL_CAMPAIGNS = [
+  {
+    id: 'weekend_supermarket',
+    title: 'تخفیف آخر هفته سوپرمارکتی',
+    windowLabel: 'هر پنج‌شنبه و جمعه',
+    recurring: 'weekend',
+    tip: 'پنج‌شنبه‌ها و جمعه‌ها معمولاً بیشترین تخفیف ارسال و کالاهای مصرفی هفتگی روی اکالا، جت و اسنپ‌مارکت فعال می‌شود.',
+    keywords: ['لبنیات', 'شیر', 'ماست', 'پنیر', 'مرغ', 'تخم مرغ'],
+    categoryId: 'dairy',
+    query: '',
+  },
+  {
+    id: 'black_friday',
+    title: 'جمعه سیاه (بلک فرایدی)',
+    windowLabel: '۱ تا ۱۰ آذر',
+    startMonth: 9, startDay: 1, endMonth: 9, endDay: 10,
+    tip: 'بیشترین رقابت قیمتی سال بین دیجی‌کالا، باسلام و سوپرمارکت‌های آنلاین برای خرید عمده خواربار، شوینده و نوشیدنی.',
+    keywords: ['روغن', 'برنج', 'شوینده', 'پودر', 'قهوه', 'شکلات'],
+    categoryId: 'groceries',
+    query: '',
+  },
+  {
+    id: 'yalda',
+    title: 'شب یلدا و تنقلات',
+    windowLabel: '۲۲ تا ۳۰ آذر',
+    startMonth: 9, startDay: 22, endMonth: 9, endDay: 30,
+    tip: 'بهترین زمان برای پیگیری آجیل، تخمه، میوه، شکلات و نوشیدنی؛ قیمت‌ها را حداقل یک هفته قبل با تاریخچه مقایسه کنید.',
+    keywords: ['آجیل', 'پسته', 'تخمه', 'انار', 'شکلات', 'شیرینی'],
+    categoryId: 'snacks',
+    query: '',
+  },
+  {
+    id: 'nowruz',
+    title: 'نوروز و خانه‌تکانی',
+    windowLabel: '۱۵ اسفند تا ۵ فروردین',
+    startMonth: 12, startDay: 15, endMonth: 1, endDay: 5,
+    tip: 'کمپین‌های شوینده، دستمال کاغذی، شیرینی و پذیرایی نوروز در نیمه دوم اسفند به اوج می‌رسند.',
+    keywords: ['شوینده', 'دستمال', 'مایع', 'شیرینی', 'آجیل', 'چای'],
+    categoryId: 'cleaning',
+    query: '',
+  },
+  {
+    id: 'back_to_school',
+    title: 'بازگشت به مدرسه (مهر)',
+    windowLabel: '۲۰ شهریور تا ۵ مهر',
+    startMonth: 6, startDay: 20, endMonth: 7, endDay: 5,
+    tip: 'پیشنهادهای ویژه صبحانه، آبمیوه، کیک و تنقلات مدرسه‌ای در اکالا و دیجی‌کالا جت فعال می‌شود.',
+    keywords: ['صبحانه', 'آبمیوه', 'کیک', 'بیسکویت', 'کره', 'عسل'],
+    categoryId: 'breakfast',
+    query: '',
+  },
+  {
+    id: 'summer_drinks',
+    title: 'خنکای تابستان (نوشیدنی و بستنی)',
+    windowLabel: '۱ تیر تا ۳۱ مرداد',
+    startMonth: 4, startDay: 1, endMonth: 5, endDay: 31,
+    tip: 'پک‌های خانوادگی نوشابه، دلستر، آب معدنی و بستنی با خرید چندتایی قیمت واحد کمتری دارند.',
+    keywords: ['بستنی', 'نوشابه', 'دلستر', 'آبمیوه', 'ماءالشعیر', 'دوغ'],
+    categoryId: 'drinks',
+    query: '',
+  },
+  {
+    id: 'mid_month',
+    title: 'خرید سر ماه و شارژ خواربار',
+    windowLabel: '۱ تا ۵ هر ماه شمسی',
+    recurring: 'month_start',
+    tip: 'در ابتدای ماه معمولاً کوپن‌های ارسال رایگان و تخفیف سبد بالای فروشگاه‌ها تازه می‌شوند.',
+    keywords: ['برنج', 'روغن', 'ماکارونی', 'رب', 'چای', 'قند'],
+    categoryId: 'groceries',
+    query: '',
+  },
+];
+
+function getCurrentPersianDateParts() {
+  try {
+    const fmtDate = new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
+    const parts = fmtDate.formatToParts(new Date());
+    const year = Number(parts.find((p) => p.type === 'year')?.value) || 1405;
+    const month = Number(parts.find((p) => p.type === 'month')?.value) || 1;
+    const day = Number(parts.find((p) => p.type === 'day')?.value) || 1;
+    return { year, month, day, weekday: new Date().getDay() };
+  } catch {
+    return { year: 1405, month: 10, day: 11, weekday: new Date().getDay() };
+  }
+}
+
+function persianDayOfYear(month, day) {
+  let sum = 0;
+  for (let m = 0; m < Math.max(0, Math.min(11, month - 1)); m++) {
+    sum += PERSIAN_MONTH_DAYS[m];
+  }
+  return sum + day;
+}
+
+function getCampaignTiming(campaign, nowP) {
+  if (campaign.recurring === 'weekend') {
+    const wd = nowP.weekday; // 4 = Thu, 5 = Fri
+    if (wd === 4 || wd === 5) return { active: true, daysLeft: 0, label: 'هم‌اکنون فعال' };
+    const days = (4 - wd + 7) % 7;
+    return { active: false, daysLeft: days, label: `${faNum(days)} روز دیگر` };
+  }
+  if (campaign.recurring === 'month_start') {
+    if (nowP.day >= 1 && nowP.day <= 5) return { active: true, daysLeft: 0, label: 'هم‌اکنون فعال' };
+    const daysInCur = PERSIAN_MONTH_DAYS[Math.max(0, nowP.month - 1)] || 30;
+    const days = Math.max(1, daysInCur - nowP.day + 1);
+    return { active: false, daysLeft: days, label: `${faNum(days)} روز دیگر` };
+  }
+  const curDoy = persianDayOfYear(nowP.month, nowP.day);
+  const startDoy = persianDayOfYear(campaign.startMonth, campaign.startDay);
+  const endDoy = persianDayOfYear(campaign.endMonth, campaign.endDay);
+  let active = false;
+  if (startDoy <= endDoy) active = curDoy >= startDoy && curDoy <= endDoy;
+  else active = curDoy >= startDoy || curDoy <= endDoy;
+  if (active) return { active: true, daysLeft: 0, label: 'هم‌اکنون فعال' };
+  const days = startDoy >= curDoy ? startDoy - curDoy : 365 - curDoy + startDoy;
+  return { active: false, daysLeft: days, label: `${faNum(days)} روز دیگر` };
+}
+
+function findCampaignLowestHistory(campaign) {
+  const hist = state.priceHistory || {};
+  const keys = Array.isArray(campaign.keywords) ? campaign.keywords : [];
+  let best = null;
+  // Cross-reference favorite titles and cart items since priceHistory keys are product IDs
+  const knownItems = [...(state.favorites || []), ...(state.cart || [])];
+  for (const item of knownItems) {
+    const title = String(item?.title || '');
+    if (!keys.some((k) => title.includes(k))) continue;
+    const entries = hist[item.id];
+    if (!Array.isArray(entries) || !entries.length) continue;
+    const minEntry = entries.reduce((acc, e) => (e && e.p > 0 && (!acc || e.p < acc.p) ? e : acc), null);
+    if (!minEntry) continue;
+    if (!best || minEntry.p < best.price) {
+      best = { title, price: minEntry.p, at: minEntry.t };
+    }
+  }
+  return best;
+}
+
+function loadCampaignReminders() {
+  const arr = loadJson(CAMPAIGN_REMINDERS_KEY, []);
+  return new Set(Array.isArray(arr) ? arr.map(String) : []);
+}
+
+function saveCampaignReminders(set) {
+  saveJson(CAMPAIGN_REMINDERS_KEY, [...set]);
+}
+
+function renderCampaignsModal() {
+  const hero = $('campaignsHero');
+  const list = $('campaignsList');
+  if (!hero || !list) return;
+  const nowP = getCurrentPersianDateParts();
+  const monthName = PERSIAN_MONTH_NAMES[Math.max(0, Math.min(11, nowP.month - 1))];
+  hero.innerHTML = `
+    <div class="campaigns-hero-date">امروز: ${faNum(nowP.day)} ${monthName} ${faNum(nowP.year)}</div>
+    <div class="campaigns-hero-note">زمان‌بندی کمپین‌های پرطرفدار + مقایسه با کمترین قیمت ثبت‌شده در تاریخچه شما</div>
+  `;
+
+  const reminders = loadCampaignReminders();
+  const ranked = SEASONAL_CAMPAIGNS.map((c) => ({ c, timing: getCampaignTiming(c, nowP) })).sort((a, b) => {
+    if (a.timing.active !== b.timing.active) return a.timing.active ? -1 : 1;
+    return a.timing.daysLeft - b.timing.daysLeft;
+  });
+
+  list.innerHTML = ranked
+    .map(({ c, timing }) => {
+      const remOn = reminders.has(c.id);
+      const lowest = findCampaignLowestHistory(c);
+      return `
+        <article class="campaign-card${timing.active ? ' active' : ''}">
+          <div class="campaign-head">
+            <div>
+              <div class="campaign-title">${escapeHtml(c.title)}</div>
+              <div class="campaign-window">${escapeHtml(c.windowLabel)}</div>
+            </div>
+            <span class="campaign-countdown">${escapeHtml(timing.label)}</span>
+          </div>
+          <p class="campaign-tip">${escapeHtml(c.tip)}</p>
+          ${
+            lowest
+              ? `<div class="campaign-history"><span>کمترین قیمت تاریخچه: <strong>${fmt(lowest.price)} تومان</strong></span><small>${escapeHtml(lowest.title.slice(0, 22))}</small></div>`
+              : `<div class="campaign-history"><small>با افزودن کالا به علاقه‌مندی‌ها، کمترین قیمت ثبت‌شده اینجا نمایش داده می‌شود.</small></div>`
+          }
+          <div class="campaign-actions">
+            <button type="button" class="btn primary btn-sm" data-campaign-open="${c.id}">مشاهده تخفیف‌ها</button>
+            <button type="button" class="btn ghost btn-sm" data-campaign-remind="${c.id}">${remOn ? 'یادآور فعال ✓' : 'یادآور'}</button>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  list.querySelectorAll('[data-campaign-open]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const camp = SEASONAL_CAMPAIGNS.find((x) => x.id === btn.dataset.campaignOpen);
+      if (!camp) return;
+      closeModal('campaignsModal');
+      if (camp.categoryId) {
+        const cats = state.app?.categories?.length ? state.app.categories : FALLBACK_CATEGORIES;
+        const cat = cats.find((c) => c.id === camp.categoryId);
+        if (cat) {
+          await loadCategory(cat);
+          return;
+        }
+      }
+      if (camp.query) {
+        if ($('searchInput')) $('searchInput').value = camp.query;
+        await doSearch(camp.query);
+        return;
+      }
+      await loadDeals();
+    });
+  });
+
+  list.querySelectorAll('[data-campaign-remind]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.campaignRemind;
+      const next = loadCampaignReminders();
+      if (next.has(id)) {
+        next.delete(id);
+        showToast('یادآور کمپین خاموش شد');
+      } else {
+        next.add(id);
+        showToast('یادآور کمپین فعال شد');
+      }
+      saveCampaignReminders(next);
+      renderCampaignsModal();
+    });
+  });
+}
+
+function openCampaignsModal() {
+  renderCampaignsModal();
+  openModal('campaignsModal');
+}
+
+function initV37Features() {
+  state.activePresetId = '';
+  state.offlineMode = false;
+  renderQuickPresets();
+  bindOfflineControls();
+  // Notify user gently once per session if a reminded campaign is currently active
+  const nowP = getCurrentPersianDateParts();
+  const reminders = loadCampaignReminders();
+  const activeReminded = SEASONAL_CAMPAIGNS.find((c) => reminders.has(c.id) && getCampaignTiming(c, nowP).active);
+  if (activeReminded) {
+    setTimeout(() => showToast(`کمپین فعال است: ${activeReminded.title}`), 2500);
+  }
+}
+
 init();
+

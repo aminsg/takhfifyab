@@ -417,16 +417,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun hasNotifPermission(): Boolean {
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
+    private fun hasNotifPermission(): Boolean =
+        DiscountAlertReceiver.hasNotificationPermission(this)
 
     private fun createSecurePrefs(): SharedPreferences {
         return try {
@@ -450,13 +442,17 @@ class MainActivity : AppCompatActivity() {
         val h = host.lowercase()
         return when {
             h.contains("digikalajet") || h.contains("jet.digikala") ->
-                listOf("com.digikala.jet", "ir.digikala.jet", "ir.digikalajet.app", "com.digikalajet", "com.digikala")
+                listOf("com.digikala.firebolt", "com.digikala.jet", "ir.digikala.jet", "ir.digikalajet.app", "com.digikalajet", "com.digikala")
             h.contains("digikala") ->
-                listOf("com.digikala", "com.digikala.app", "ir.digikala")
-            h.contains("okala") -> listOf("com.okala.app", "ir.okala.app", "ir.okala.android")
-            h.contains("snapp.market") || h.contains("snappmarket") || h.contains("snapp.express") -> listOf("com.snappmarket", "ir.snappmarket", "com.snapp.market")
-            h.contains("snappfood") -> listOf("com.zoodfood.android", "ir.snappfood")
-            h.contains("basalam") -> listOf("com.basalam.app")
+                listOf("com.digikala", "com.digikala.diagon", "com.digikala.app", "ir.digikala")
+            h.contains("okala") ->
+                listOf("com.okala", "com.okala.app", "ir.okala.app", "ir.okala.android")
+            h.contains("snapp.market") || h.contains("snappmarket") || h.contains("snapp.express") ->
+                listOf("express.snapp.app", "com.snappmarket", "ir.snappmarket", "com.snapp.market")
+            h.contains("snappfood") ->
+                listOf("com.zoodfood.android", "ir.snappfood")
+            h.contains("basalam") ->
+                listOf("com.basalam.app")
             else -> emptyList()
         }
     }
@@ -467,38 +463,84 @@ class MainActivity : AppCompatActivity() {
         val path = uri.encodedPath.orEmpty()
         val query = uri.encodedQuery?.let { "?$it" }.orEmpty()
 
-        // Always try the exact HTTPS URL first
-        candidates.add(uri)
-
         if (host.contains("digikalajet") || host.contains("jet.digikala")) {
             val withWww = if (host.startsWith("www.")) host else "www.$host"
+            val withoutWww = host.removePrefix("www.")
             candidates.add(Uri.parse("https://$withWww$path$query"))
+            candidates.add(Uri.parse("https://$withoutWww$path$query"))
             candidates.add(Uri.parse("digikalajet://${path.trimStart('/')}$query"))
             candidates.add(Uri.parse("digikala://jet/${path.trimStart('/')}$query"))
+            candidates.add(uri)
         } else if (host.contains("digikala")) {
-            // Normalize digikala.com <-> www.digikala.com (Android App Links often register www only)
-            val altHost = if (host.startsWith("www.")) host.removePrefix("www.") else "www.$host"
-            candidates.add(Uri.parse("https://$altHost$path$query"))
-
-            // Extract dkp product ID for Digikala native custom scheme
+            // Try custom native scheme FIRST because Android 12+ may disable HTTPS App Links verification
             val dkpMatch = Regex("dkp-(\\d+)", RegexOption.IGNORE_CASE).find(path)
             if (dkpMatch != null) {
                 val id = dkpMatch.groupValues[1]
                 candidates.add(Uri.parse("digikala://product/dkp-$id/"))
+                candidates.add(Uri.parse("digikala://www.digikala.com/product/dkp-$id/"))
                 candidates.add(Uri.parse("https://www.digikala.com/product/dkp-$id/"))
             }
             if (path.startsWith("/fresh")) {
                 candidates.add(Uri.parse("digikala://fresh"))
             }
             candidates.add(Uri.parse("digikala://www.digikala.com$path$query"))
+
+            // Normalize digikala.com <-> www.digikala.com for App Links fallback
+            val altHost = if (host.startsWith("www.")) host.removePrefix("www.") else "www.$host"
+            candidates.add(Uri.parse("https://$altHost$path$query"))
+            candidates.add(uri)
+        } else {
+            candidates.add(uri)
         }
         return candidates.distinctBy { it.toString() }
     }
 
+    private fun tryLaunchIntent(intent: Intent): Boolean {
+        return try {
+            if (intent.resolveActivity(packageManager) != null) {
+                startActivity(intent)
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun openExternal(url: String) {
-        if (!url.startsWith("https://") && !url.startsWith("http://") && !url.startsWith("mailto:")) return
-        val uri = Uri.parse(url)
-        if (url.startsWith("mailto:")) {
+        val safe = url.trim()
+        if (safe.startsWith("intent://", ignoreCase = true)) {
+            try {
+                val parsed = Intent.parseUri(safe, Intent.URI_INTENT_SCHEME).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (tryLaunchIntent(parsed)) return
+                val fallback = parsed.getStringExtra("browser_fallback_url")
+                if (!fallback.isNullOrBlank() && (fallback.startsWith("https://") || fallback.startsWith("http://"))) {
+                    openExternal(fallback)
+                }
+            } catch (_: Throwable) {
+                /* ignore */
+            }
+            return
+        }
+        if (
+            safe.startsWith("digikala://", ignoreCase = true) ||
+            safe.startsWith("digikalajet://", ignoreCase = true) ||
+            safe.startsWith("okala://", ignoreCase = true)
+        ) {
+            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(safe)).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            tryLaunchIntent(viewIntent)
+            return
+        }
+        if (!safe.startsWith("https://") && !safe.startsWith("http://") && !safe.startsWith("mailto:")) return
+        val uri = Uri.parse(safe)
+        if (safe.startsWith("mailto:")) {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
             } catch (_: ActivityNotFoundException) {
@@ -522,20 +564,36 @@ class MainActivity : AppCompatActivity() {
             if (!isInstalled) continue
 
             for (cand in candidateUris) {
-                try {
-                    val pkgIntent = Intent(Intent.ACTION_VIEW, cand).apply {
-                        setPackage(pkg)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    startActivity(pkgIntent)
-                    return
-                } catch (_: Throwable) {
-                    // Try next candidate URI
+                val browsableIntent = Intent(Intent.ACTION_VIEW, cand).apply {
+                    setPackage(pkg)
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
+                if (tryLaunchIntent(browsableIntent)) return
+
+                val directIntent = Intent(Intent.ACTION_VIEW, cand).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (tryLaunchIntent(directIntent)) return
             }
         }
 
-        // 2) Try launching any verified non-browser native app (Android 11+)
+        // 2) Try custom-scheme resolution without locking package (handles renamed/cloned builds)
+        for (cand in candidateUris) {
+            val scheme = cand.scheme.orEmpty().lowercase()
+            if (scheme != "https" && scheme != "http") {
+                val schemeIntent = Intent(Intent.ACTION_VIEW, cand).apply {
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (tryLaunchIntent(schemeIntent)) return
+            }
+        }
+
+        // 3) Try launching any verified non-browser native app (Android 11+)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             for (cand in candidateUris) {
                 try {
@@ -551,7 +609,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 3) Graceful fallback: open in the user's browser
+        // 4) Graceful fallback: open in the user's browser
         try {
             val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -625,9 +683,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.6.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "3.7.0"
             } catch (_: Throwable) {
-                "3.6.0"
+                "3.7.0"
             }
         }
 
@@ -642,7 +700,7 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Throwable) {
-                3060001
+                3070001
             }
         }
 
@@ -694,8 +752,78 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getDiscountAlertStatus(): String {
+            return DiscountAlertReceiver.getStatusJson(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun isIgnoringBatteryOptimizations(): Boolean {
+            return DiscountAlertReceiver.isIgnoringBatteryOptimizations(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun openBatteryOptimizationSettings() {
+            runOnUiThread {
+                val intents = mutableListOf<Intent>()
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    intents.add(
+                        Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                    intents.add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+                intents.add(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+                for (intent in intents) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (tryLaunchIntent(intent)) return@runOnUiThread
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            runOnUiThread {
+                val intents = mutableListOf<Intent>()
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    intents.add(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        }
+                    )
+                }
+                intents.add(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+                for (intent in intents) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (tryLaunchIntent(intent)) return@runOnUiThread
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun runDiscountAlertCheckNow() {
-            DiscountAlertReceiver.triggerNow(applicationContext, force = true)
+            DiscountAlertReceiver.triggerNow(applicationContext, force = true) { statusJson ->
+                val quoted = JSONObject.quote(statusJson)
+                runOnUiThread {
+                    if (!activityDestroyed && !isDestroyed) {
+                        webView.evaluateJavascript(
+                            "window.__takhfifOnAlertStatus && window.__takhfifOnAlertStatus($quoted)",
+                            null
+                        )
+                    }
+                }
+            }
         }
 
         @JavascriptInterface
@@ -712,6 +840,46 @@ class MainActivity : AppCompatActivity() {
             val raw = pendingAlertPayload
             pendingAlertPayload = null
             return raw
+        }
+
+        @JavascriptInterface
+        fun updateWidgetDeals(dealsJson: String) {
+            DiscountAlertReceiver.updateWidgetDealsJson(applicationContext, dealsJson)
+        }
+
+        @JavascriptInterface
+        fun getInstalledStoreApps(): String {
+            val stores = listOf(
+                "digikala" to listOf("com.digikala", "com.digikala.diagon", "com.digikala.app", "ir.digikala"),
+                "jet" to listOf("com.digikala.firebolt", "com.digikala.jet", "ir.digikala.jet", "ir.digikalajet.app"),
+                "okala" to listOf("com.okala", "com.okala.app", "ir.okala.app", "ir.okala.android"),
+                "snapp" to listOf("express.snapp.app", "com.snappmarket", "ir.snappmarket", "com.snapp.market"),
+                "snappfood" to listOf("com.zoodfood.android", "ir.snappfood"),
+                "basalam" to listOf("com.basalam.app"),
+            )
+            val result = JSONObject()
+            for ((key, pkgs) in stores) {
+                var foundPkg = ""
+                for (pkg in pkgs) {
+                    val ok = try {
+                        packageManager.getPackageInfo(pkg, 0)
+                        true
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    if (ok) {
+                        foundPkg = pkg
+                        break
+                    }
+                }
+                result.put(
+                    key,
+                    JSONObject()
+                        .put("installed", foundPkg.isNotEmpty())
+                        .put("package", foundPkg)
+                )
+            }
+            return result.toString()
         }
 
         @JavascriptInterface

@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val rawVersionName = System.getenv("APP_VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() && !it.contains("main") && !it.contains("master") } ?: "3.6.0"
-val rawVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull()?.coerceAtLeast(1) ?: 3060001
+val rawVersionName = System.getenv("APP_VERSION_NAME")?.removePrefix("v")?.takeIf { it.isNotBlank() && !it.contains("main") && !it.contains("master") } ?: "3.7.0"
+val rawVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull()?.coerceAtLeast(1) ?: 3070001
 
 android {
     namespace = "ir.takhfifyab.app"

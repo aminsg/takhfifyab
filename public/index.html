@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>تخفیف‌یاب | مقایسه تخفیف سوپرمارکت‌های آنلاین</title>
-    <meta name="description" content="مقایسه هوشمند تخفیف و قیمت سوپرمارکت‌های آنلاین ایران (دیجی‌کالا جت، اکالا، اسنپ‌مارکت، باسلام، هایپرمارکت دیجی‌کالا)" />
+    <meta name="description" content="مقایسه هوشمند تخفیف، قیمت واحد و هزینه ارسال در ۶ سوپرمارکت آنلاین ایران (دیجی‌کالا جت، اکالا، اسنپ‌مارکت، اسنپ فود، باسلام، هایپرمارکت دیجی‌کالا) همراه با ویجت اندروید، کش آفلاین و تقویم کمپین‌ها" />
     <meta property="og:title" content="تخفیف‌یاب | مقایسه تخفیف سوپرمارکت‌های آنلاین" />
-    <meta property="og:description" content="مقایسه هوشمند تخفیف و قیمت سوپرمارکت‌های آنلاین ایران — قابل نصب روی اندروید بدون نیاز به سرور واسط" />
+    <meta property="og:description" content="مقایسه هوشمند تخفیف و قیمت واحد در ۶ فروشگاه آنلاین ایران — وب، PWA و اندروید مستقل با کش آفلاین، اعلان پس‌زمینه و تقویم کمپین‌ها" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#e23744" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -90,7 +90,7 @@
           <img src="./icon.svg" alt="" width="36" height="36" />
           <div>
             <strong>تخفیف‌یاب</strong>
-            <small id="sidebarVersion">نسخه ۳.۶.۰</small>
+            <small id="sidebarVersion">نسخه ۳.۷.۰</small>
           </div>
         </div>
         <button id="sidebarCloseBtn" class="modal-close" type="button" aria-label="بستن منو">
@@ -117,6 +117,9 @@
         </button>
         <button type="button" class="sidebar-link" data-sidebar-action="party">
           <span class="icon-slot" data-icon="party"></span><span>ماشین‌حساب دورهمی</span>
+        </button>
+        <button type="button" class="sidebar-link" data-sidebar-action="campaigns">
+          <span class="icon-slot" data-icon="sparkles"></span><span>تقویم کمپین‌ها</span>
         </button>
         <button type="button" class="sidebar-link" data-sidebar-action="search">
           <span class="icon-slot" data-icon="search"></span><span>جستجوی کالا</span>
@@ -187,6 +190,7 @@
 
       <section class="mode-strip" aria-label="بخش‌های تخفیف و دسته‌بندی‌ها">
         <div class="category-rail" id="categoryChips"></div>
+        <div class="preset-rail" id="presetRail" aria-label="پریست‌های فیلتر سریع و کمپین‌ها"></div>
       </section>
 
       <section class="toolbar" aria-label="مرتب‌سازی و فیلترها">
@@ -262,6 +266,16 @@
           <button id="updateBannerClose" class="notice-close" type="button" aria-label="بستن اعلان به‌روزرسانی">
             <span class="icon-slot" data-icon="close"></span>
           </button>
+        </div>
+      </div>
+      <div id="offlineBanner" class="offline-banner" hidden>
+        <div class="offline-banner-body">
+          <span class="icon-slot" data-icon="history"></span>
+          <span id="offlineBannerText">حالت آفلاین فعال است</span>
+        </div>
+        <div class="offline-banner-actions">
+          <button id="offlineBrowseBtn" class="btn primary btn-sm" type="button">مشاهده کش آفلاین</button>
+          <button id="offlineRetryBtn" class="btn ghost btn-sm" type="button">تلاش مجدد</button>
         </div>
       </div>
       <div id="noticeBar" class="notice-bar" hidden></div>
@@ -627,6 +641,8 @@
                     <label class="alert-check-chip"><input type="checkbox" value="okala" checked /><span>اکالا</span></label>
                     <label class="alert-check-chip"><input type="checkbox" value="digikala" checked /><span>دیجی‌کالا</span></label>
                     <label class="alert-check-chip"><input type="checkbox" value="jet" checked /><span>دیجی‌کالا جت</span></label>
+                    <label class="alert-check-chip"><input type="checkbox" value="snapp" /><span>اسنپ‌مارکت</span></label>
+                    <label class="alert-check-chip"><input type="checkbox" value="basalam" /><span>باسلام</span></label>
                   </div>
                 </div>
               </div>
@@ -639,10 +655,42 @@
                 <div class="alert-cat-chips" id="alertCategoryChips"></div>
               </div>
 
+              <div class="field-block">
+                <div class="field-label-row">
+                  <label class="field-label" for="alertKeywordsInput">کلیدواژه‌های دلخواه</label>
+                  <small class="hint">با ویرگول جدا کنید (اختیاری)</small>
+                </div>
+                <input id="alertKeywordsInput" type="text" placeholder="مثلاً: روغن، برنج، مرغ، پوشک" />
+              </div>
+
+              <div class="alert-quiet-box">
+                <label class="switch-row compact-switch">
+                  <span>
+                    <strong>ساعات سکوت اعلان</strong>
+                    <small>در این بازه نوتیفیکیشن ارسال نمی‌شود</small>
+                  </span>
+                  <input id="alertQuietToggle" type="checkbox" />
+                </label>
+                <div class="alert-quiet-hours" id="alertQuietHoursRow">
+                  <label class="alert-hour-field">
+                    <span>از ساعت</span>
+                    <select id="alertQuietStart"></select>
+                  </label>
+                  <label class="alert-hour-field">
+                    <span>تا ساعت</span>
+                    <select id="alertQuietEnd"></select>
+                  </label>
+                </div>
+              </div>
+
               <div class="data-tools-actions alert-actions-row">
                 <button id="alertRequestPermBtn" class="btn ghost btn-sm" type="button">
                   <span class="icon-slot" data-icon="bell"></span>
                   <span>مجوز اعلان</span>
+                </button>
+                <button id="alertBatteryBtn" class="btn ghost btn-sm hidden" type="button">
+                  <span class="icon-slot" data-icon="shield"></span>
+                  <span>اجرای دائم (باتری)</span>
                 </button>
                 <button id="alertCheckNowBtn" class="btn primary btn-sm" type="button">
                   <span class="icon-slot" data-icon="refresh"></span>
@@ -650,6 +698,34 @@
                 </button>
               </div>
               <div id="alertStatusText" class="hint alert-status-text" hidden></div>
+              <div id="alertDiagText" class="hint alert-diag-text" hidden></div>
+            </section>
+
+            <section class="data-tools-card installed-apps-card" id="installedAppsCard" aria-label="وضعیت اپلیکیشن‌های فروشگاه نصب‌شده" hidden>
+              <div class="data-tools-head">
+                <span class="icon-slot" data-icon="external"></span>
+                <strong>اپلیکیشن‌های فروشگاه نصب‌شده</strong>
+              </div>
+              <p class="hint">لینک فروشگاه‌هایی که اپ آن‌ها روی گوشی نصب است مستقیم در اپلیکیشن باز می‌شود.</p>
+              <div id="installedAppsList" class="installed-apps-list"></div>
+            </section>
+
+            <section class="data-tools-card offline-cache-card" id="offlineCacheCard" aria-label="حالت کش آفلاین برای داخل فروشگاه">
+              <div class="data-tools-head">
+                <span class="icon-slot" data-icon="history"></span>
+                <strong>کش آفلاین تخفیف‌ها (برای داخل فروشگاه)</strong>
+              </div>
+              <p class="hint" id="offlineCacheSummary">آخرین تخفیف‌های دیده‌شده به‌صورت خودکار روی گوشی ذخیره می‌شوند تا هنگام ضعف اینترنت داخل فروشگاه هم در دسترس باشند.</p>
+              <div class="data-tools-actions">
+                <button id="openOfflineCacheBtn" class="btn ghost btn-sm" type="button">
+                  <span class="icon-slot" data-icon="history"></span>
+                  <span>مشاهده تخفیف‌های آفلاین</span>
+                </button>
+                <button id="clearOfflineCacheBtn" class="btn ghost btn-sm danger-text" type="button">
+                  <span class="icon-slot" data-icon="trash"></span>
+                  <span>پاک کردن کش آفلاین</span>
+                </button>
+              </div>
             </section>
 
             <section class="data-tools-card" aria-label="پشتیبان‌گیری و مدیریت حافظه">
@@ -685,9 +761,9 @@
                 <div>
                   <div class="about-title-row">
                     <strong>تخفیف‌یاب</strong>
-                    <span class="about-version" id="aboutVersion">نسخه ۳.۶.۰</span>
+                    <span class="about-version" id="aboutVersion">نسخه ۳.۷.۰</span>
                   </div>
-                  <small class="about-sub">مقایسه‌گر هوشمند تخفیف سوپرمارکت‌های آنلاین</small>
+                  <small class="about-sub">مقایسه‌گر هوشمند تخفیف و قیمت واحد ۶ سوپرمارکت آنلاین</small>
                 </div>
               </div>
               <div class="about-rows">
@@ -705,13 +781,23 @@
               <div class="about-notes">
                 <div class="about-notes-title">
                   <span class="icon-slot" data-icon="info"></span>
-                  <span>تغییرات نسخه ۳.۶.۰</span>
+                  <span>تغییرات نسخه ۳.۷.۰</span>
                 </div>
                 <p class="about-notes-lead">
-                  نسخه ۳.۶.۰ سه قابلیت کاربردی برای تجربه سریع‌تر خرید، حذف فروشگاه‌های بسته و شکار خودکار تخفیف‌های ویژه اضافه می‌کند:
+                  نسخه ۳.۷.۰ چهار ابزار هوشمند جدید برای خرید به‌صرفه‌تر، استفاده آفلاین داخل فروشگاه و پیگیری کمپین‌های مناسبتی را همراه با ویجت اندروید و ارتقای اعلان‌ها ارائه می‌دهد:
                 </p>
                 <div class="about-notes-group">
-                  <strong>جدید در نسخه ۳.۶.۰</strong>
+                  <strong>جدید در نسخه ۳.۷.۰</strong>
+                  <ul class="about-notes-list">
+                    <li><b>پیشنهاد جایگزین به‌صرفه‌تر در سبد خرید:</b> بررسی خودکار قیمت واحد (هر کیلوگرم، لیتر یا عدد) و پیشنهاد بسته‌های به‌صرفه‌تر با حداقل ۸٪ صرفه‌جویی و دکمه «جایگزین در سبد».</li>
+                    <li><b>پریست‌های فیلتر سریع:</b> دسترسی یک‌لمسی به فیلترهای آماده مثل «صبحانه اقتصادی»، «پروتئین پرتخفیف»، «شوینده‌های واقعی»، «لبنیات به‌صرفه»، «قهوه و چای» و «تخفیف ۵۰٪+».</li>
+                    <li><b>حالت کش آفلاین برای داخل فروشگاه:</b> ذخیره خودکار آخرین تخفیف‌ها روی گوشی، بنر وضعیت آنلاین/آفلاین و امکان جستجو و فیلتر محلی هنگام ضعف یا قطع اینترنت.</li>
+                    <li><b>تقویم کمپین‌ها و تخفیف‌های مناسبتی:</b> شمارش معکوس دقیق با تقویم شمسی برای یلدا، نوروز، رمضان، بازگشت به مدرسه، جمعه سیاه و تخفیف‌های آخر هفته همراه با کمترین قیمت ثبت‌شده در تاریخچه شما و یادآور محلی.</li>
+                    <li><b>ویجت صفحه اصلی اندروید و ارتقای اعلان‌های پس‌زمینه:</b> نمایش ۴ تخفیف برتر روی صفحه اصلی گوشی، پشتیبانی پس‌زمینه از اسنپ‌مارکت و باسلام، کلمات کلیدی دلخواه، ساعات سکوت، پایش قیمت هدف علاقه‌مندی‌ها، نمایش اپ‌های نصب‌شده فروشگاه‌ها و یادآور بررسی تاریخ انقضا برای تخفیف‌های ۶۵٪ و بالاتر.</li>
+                  </ul>
+                </div>
+                <div class="about-notes-group">
+                  <strong>بهبودهای نسخه ۳.۶.۰ (در این نسخه حفظ شده‌اند)</strong>
                   <ul class="about-notes-list">
                     <li>باز شدن مستقیم لینک‌های دیجی‌کالا و دیجی‌کالا جت داخل اپلیکیشن نصب‌شده روی گوشی اندروید (از طریق پکیج و دیپ‌لینک اختصاصی در اپ اندروید و <code>intent://</code> در مرورگر موبایل) با بازگشت خودکار به مرورگر در صورت نصب نبودن اپ.</li>
                     <li>حذف خودکار فروشگاه‌های بسته از لیست فروشگاه‌های اطراف (اکالا، دیجی‌کالا جت، اسنپ‌مارکت، اسنپ فود) و فیلتر کالاهای فروشگاه‌های بسته در دیجی‌کالا جت؛ نمایش فقط فروشگاه‌های باز نیز به‌صورت پیش‌فرض فعال است.</li>
@@ -921,6 +1007,7 @@
         </div>
         <div class="sheet-body">
           <div id="basketCompareBox" class="basket-compare hidden"></div>
+          <div id="unitSubBox" class="unit-sub-box hidden"></div>
           <div id="cartList" class="list-modal"></div>
           <div id="cartSummary" class="cart-summary"></div>
         </div>
@@ -1262,6 +1349,26 @@
         <div class="sheet-footer">
           <button id="discountAlertDismissBtn" class="btn ghost" type="button" data-close="discountAlertModal">فعلاً نه</button>
           <button id="discountAlertApplyBtn" class="btn primary" type="button">تأیید و مشاهده تخفیف‌ها</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seasonal Campaigns & Deals Calendar Bottom Sheet -->
+    <div class="modal-backdrop hidden" id="campaignsModal">
+      <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="campaignsModalTitle">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div class="party-head-title">
+            <span class="icon-slot" data-icon="sparkles"></span>
+            <h2 id="campaignsModalTitle">تقویم کمپین‌ها و تخفیف‌های مناسبتی</h2>
+          </div>
+          <button class="modal-close" data-close="campaignsModal" aria-label="بستن">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </div>
+        <div class="sheet-body">
+          <div id="campaignsHero" class="campaigns-hero"></div>
+          <div id="campaignsList" class="campaigns-list"></div>
         </div>
       </div>
     </div>
