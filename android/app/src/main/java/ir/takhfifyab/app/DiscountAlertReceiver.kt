@@ -895,7 +895,7 @@ class DiscountAlertReceiver : BroadcastReceiver() {
                                 currentUrl = next.toString()
                             }
                         }
-                        continue
+                        return@use
                     }
                     val text = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
